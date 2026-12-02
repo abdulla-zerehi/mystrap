@@ -149,6 +149,10 @@
       <button id="btnDownload">Download</button>
       <button class="danger" id="btnClear">Clear</button>
     </div>
+    <div class="btns" style="margin-top:8px">
+      <button id="btnProbe" disabled>Probe: send "HR broadcast ON"</button>
+    </div>
+    <p class="muted" style="margin:6px 0 0">The probe sends one harmless command, the same setting that is already on, in WHOOP 4.0 format. If the strap replies, its 5.0 format matches the 4.0.</p>
     <p class="muted" id="labStats"></p>
     <pre id="labOut"></pre>
   </div>
@@ -575,8 +579,26 @@ $("btnLab").onclick = async () => {
         await ch.startNotifications();
       } catch (e) { labLog.push({t: Date.now(), ch: uuid.slice(0,8), hex: "", a: "subscribe failed: " + e.message}); }
     }
-    labOn = true; $("btnLab").textContent = "Stop listening"; renderLab();
+    labOn = true; $("btnLab").textContent = "Stop listening"; $("btnProbe").disabled = false;
+    labLog.push({t: Date.now(), ch: "APP", hex: "", a: "listening started"}); renderLab();
   } catch (e) { alert("Private service not available: " + e.message); }
+};
+// Build a WHOOP 4.0-format command: AA 08 00 A8 | 23 seq cmd data | CRC32(LE) over bytes[4..]
+// Verified: buildCmd(0x08, 0x0e, 0x01) === "aa0800a823080e016c935474" (published 4.0 packet)
+function buildCmd(seq, cmd, data){
+  const body = [0x23, seq & 0xff, cmd, data], c = crc32std(body);
+  return new Uint8Array([0xaa, 0x08, 0x00, 0xa8, ...body, c & 0xff, c >>> 8 & 0xff, c >>> 16 & 0xff, c >>> 24 & 0xff]);
+}
+let probeSeq = 0x40;
+$("btnProbe").onclick = async () => {
+  if (!confirm('Send one command to the strap: "Heart-rate broadcast ON" (already on, so nothing changes). Continue?')) return;
+  try {
+    const ch = await (await server.getPrimaryService(WHOOP_SVC)).getCharacteristic("fd4b0002-cce1-4033-93ce-002d5875f58a");
+    const pkt = buildCmd(probeSeq++, 0x0e, 0x01);
+    labLog.push({t: Date.now(), ch: "TX→STRAP", hex: [...pkt].map(b=>b.toString(16).padStart(2,"0")).join(""), a: "probe HR broadcast ON"});
+    await (ch.writeValueWithoutResponse ? ch.writeValueWithoutResponse(pkt) : ch.writeValue(pkt));
+    renderLab();
+  } catch (e) { labLog.push({t: Date.now(), ch: "APP", hex: "", a: "probe failed: " + e.message}); renderLab(); }
 };
 let labRenderPending = false;
 function renderLab(){

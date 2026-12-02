@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0d10">
+<title>MyStrap</title>
+<style>
+  :root{
+    --bg:#0b0d10; --card:#14181d; --line:#232a32; --text:#e8ecf0; --dim:#8a96a3;
+    --green:#3ddc84; --yellow:#f5c542; --red:#ff5a5f; --blue:#4fa3ff; --accent:#3ddc84;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif}
+  body{padding:env(safe-area-inset-top) 0 calc(70px + env(safe-area-inset-bottom))}
+  header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
+  header h1{font-size:20px;margin:0;letter-spacing:-.3px}
+  .pill{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--dim)}
+  .pill.on{color:var(--green);border-color:#1f5a3a}
+  main{padding:0 12px}
+  section.tab{display:none} section.tab.active{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+  .card h2{font-size:13px;font-weight:600;color:var(--dim);margin:0 0 8px;text-transform:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .stat{flex:1 1 30%;min-width:90px}
+  .stat .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .stat .l{font-size:12px;color:var(--dim)}
+  .big{font-size:72px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+  .unit{font-size:16px;color:var(--dim);font-weight:500;margin-left:4px}
+  button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:#20262e;color:var(--text);cursor:pointer}
+  button.primary{background:var(--accent);color:#06210f;font-weight:700}
+  button.danger{background:#3a1d20;color:#ff8a8e}
+  button:disabled{opacity:.4}
+  .btns{display:flex;gap:8px;flex-wrap:wrap}
+  .btns button{flex:1}
+  canvas{width:100%;height:160px;display:block}
+  .muted{color:var(--dim);font-size:13px}
+  .zones{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:8px;background:#1b2027}
+  .zones div{height:100%}
+  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0f1216ee;backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border-radius:0;padding:12px 4px;color:var(--dim);font-size:12px}
+  nav button.active{color:var(--accent)}
+  .list .item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+  .list .item:last-child{border:0}
+  label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
+  input,select{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0f1317;color:var(--text)}
+  pre{white-space:pre-wrap;word-break:break-all;font:11px/1.4 ui-monospace,Menlo,monospace;background:#0f1317;border-radius:10px;padding:10px;max-height:320px;overflow:auto;margin:8px 0 0}
+  .ring{width:150px;height:150px;margin:4px auto 0;display:block}
+  .center{text-align:center}
+  .warn{background:#2a2412;border:1px solid #5a4a12;color:#f5d27a;border-radius:12px;padding:10px;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>MyStrap</h1>
+  <span id="connPill" class="pill">Not connected</span>
+</header>
+
+<main>
+<!-- ============ LIVE ============ -->
+<section class="tab active" id="tab-live">
+  <div id="noBle" class="warn" style="display:none;margin-top:10px">
+    This browser can't use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> app. On a computer, use Chrome or Edge.
+  </div>
+  <div class="card">
+    <div class="btns">
+      <button class="primary" id="btnConnect">Connect strap</button>
+      <button id="btnDisconnect" disabled>Disconnect</button>
+    </div>
+    <p class="muted" style="margin:8px 0 0">Close the WHOOP app first. HR Broadcast must stay enabled on the strap.</p>
+  </div>
+
+  <div class="card center">
+    <div><span class="big" id="hr">--</span><span class="unit">bpm</span></div>
+    <div class="muted" id="hrZoneLabel">&nbsp;</div>
+    <div class="zones" id="zoneBar"></div>
+  </div>
+
+  <div class="card">
+    <h2>Heart rate, last 5 min</h2>
+    <canvas id="hrChart"></canvas>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="stat"><div class="v" id="hrv">--</div><div class="l">HRV (RMSSD, 60 s)</div></div>
+      <div class="stat"><div class="v" id="rr">--</div><div class="l">Last RR (ms)</div></div>
+      <div class="stat"><div class="v" id="batt">--</div><div class="l">Battery</div></div>
+    </div>
+    <p class="muted" id="rrNote" style="margin:8px 0 0"></p>
+  </div>
+
+  <div class="card">
+    <h2>Session</h2>
+    <div class="row">
+      <div class="stat"><div class="v" id="sDur">0:00</div><div class="l">Duration</div></div>
+      <div class="stat"><div class="v" id="sAvg">--</div><div class="l">Avg HR</div></div>
+      <div class="stat"><div class="v" id="sStrain">0.0</div><div class="l">Load (0–21)</div></div>
+    </div>
+    <div class="btns" style="margin-top:10px">
+      <button id="btnWorkout" disabled>Start workout</button>
+      <button id="btnMorning" disabled>Morning check (3 min)</button>
+    </div>
+    <p class="muted" id="sessionNote" style="margin:8px 0 0">Do the morning check lying still right after waking. It measures HRV and resting HR for your recovery score.</p>
+  </div>
+</section>
+
+<!-- ============ TODAY ============ -->
+<section class="tab" id="tab-today">
+  <div class="card center">
+    <h2>Recovery</h2>
+    <canvas class="ring" id="ring" width="300" height="300"></canvas>
+    <div class="muted" id="recNote"></div>
+  </div>
+  <div class="card">
+    <div class="row">
+      <div class="stat"><div class="v" id="tHrv">--</div><div class="l">Morning HRV (ms)</div></div>
+      <div class="stat"><div class="v" id="tRhr">--</div><div class="l">Resting HR</div></div>
+      <div class="stat"><div class="v" id="tStrain">--</div><div class="l">Today's load</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Morning HRV trend</h2>
+    <canvas id="hrvTrend"></canvas>
+  </div>
+  <div class="card list" id="sessionList"><h2>Sessions</h2></div>
+</section>
+
+<!-- ============ HISTORY (WHOOP export) ============ -->
+<section class="tab" id="tab-history">
+  <div class="card">
+    <h2>Your WHOOP history</h2>
+    <p class="muted" style="margin-top:0">Import <b>physiological_cycles.csv</b> (and optionally <b>sleeps.csv</b>, <b>workouts.csv</b>) from your WHOOP data export. Everything stays on this device.</p>
+    <input type="file" id="csvInput" accept=".csv,text/csv" multiple>
+    <p class="muted" id="importNote"></p>
+  </div>
+  <div id="historyCharts"></div>
+</section>
+
+<!-- ============ LAB ============ -->
+<section class="tab" id="tab-lab">
+  <div class="card">
+    <h2>Protocol lab (read-only)</h2>
+    <p class="muted" style="margin-top:0">Listens to WHOOP's private channels (FD4B0003/4/5/7) and records the raw packets. It <b>never writes</b> to the strap. Leave it running for a few minutes, move around, put the strap on and off, then tap <b>Copy log</b> and paste it to Claude.</p>
+    <div class="btns">
+      <button class="primary" id="btnLab" disabled>Start listening</button>
+      <button id="btnCopy">Copy log</button>
+      <button id="btnDownload">Download</button>
+      <button class="danger" id="btnClear">Clear</button>
+    </div>
+    <p class="muted" id="labStats"></p>
+    <pre id="labOut"></pre>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section class="tab" id="tab-settings">
+  <div class="card">
+    <h2>About you</h2>
+    <label>Age</label><input type="number" id="setAge" min="10" max="99">
+    <label>Max HR (leave empty to estimate as 208 − 0.7 × age)</label><input type="number" id="setMax">
+    <label>Resting HR fallback (used until you do morning checks)</label><input type="number" id="setRest">
+    <label>Sex (for the load formula)</label>
+    <select id="setSex"><option value="m">Male</option><option value="f">Female</option></select>
+    <div class="btns" style="margin-top:12px"><button class="primary" id="btnSave">Save</button></div>
+  </div>
+  <div class="card">
+    <h2>Data</h2>
+    <div class="btns">
+      <button id="btnExport">Export all data</button>
+      <button class="danger" id="btnWipe">Delete all data</button>
+    </div>
+    <p class="muted">Recovery and Load are this app's own formulas based on your HRV, resting HR and heart-rate zones. They are not WHOOP's proprietary scores.</p>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button data-tab="live" class="active">Live</button>
+  <button data-tab="today">Today</button>
+  <button data-tab="history">History</button>
+  <button data-tab="lab">Lab</button>
+  <button data-tab="settings">Settings</button>
+</nav>
+
+<script>
+"use strict";
+// ---------- constants ----------
+const WHOOP_SVC = "fd4b0001-cce1-4033-93ce-002d5875f58a";
+const WHOOP_NOTIFY = ["fd4b0003","fd4b0004","fd4b0005","fd4b0007"].map(p => p + "-cce1-4033-93ce-002d5875f58a");
+const NOTIFY_NAMES = {fd4b0003:"CMD_FROM_STRAP",fd4b0004:"EVENTS",fd4b0005:"DATA",fd4b0007:"DEBUG"};
+const ZONE_COLORS = ["#4b5563","#4fa3ff","#3ddc84","#f5c542","#ff8c42","#ff5a5f"];
+const ZONE_NAMES = ["Rest","Zone 1","Zone 2","Zone 3","Zone 4","Zone 5"];
+
+// ---------- storage ----------
+const store = {
+  get(k, d){ try{ const v = localStorage.getItem("ms_"+k); return v ? JSON.parse(v) : d; }catch{ return d; } },
+  set(k, v){ localStorage.setItem("ms_"+k, JSON.stringify(v)); }
+};
+let settings = store.get("settings", {age:30, max:"", rest:60, sex:"m"});
+let sessions = store.get("sessions", []);   // {type, start, end, avg, max, strain, rmssd, rhr, hr:[...]}
+let history = store.get("history", null);   // imported WHOOP rows
+
+const maxHR = () => Number(settings.max) || Math.round(208 - 0.7 * Number(settings.age || 30));
+function baselineRHR(){
+  const m = sessions.filter(s => s.type === "morning" && s.rhr).slice(-7);
+  return m.length ? m.reduce((a,s)=>a+s.rhr,0)/m.length : Number(settings.rest || 60);
+}
+
+// ---------- state ----------
+let device = null, server = null;
+const hrBuf = [];          // {t, hr}
+const rrBuf = [];          // {t, rr}
+let session = null;        // active session
+let labOn = false, labLog = store.get("lablog", []);
+
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const fmtDur = s => { s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return h ? `${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}` : `${m}:${String(x).padStart(2,"0")}`; };
+const hex = dv => Array.from(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)).map(b=>b.toString(16).padStart(2,"0")).join("");
+const fmtDate = t => new Date(t).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+const fmtTime = t => new Date(t).toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit"});
+
+function zoneOf(hr){
+  const p = hr / maxHR();
+  if (p < .5) return 0; if (p < .6) return 1; if (p < .7) return 2; if (p < .8) return 3; if (p < .9) return 4; return 5;
+}
+
+// Clean RR series: drop physiologically implausible beats and >20% jumps (ectopic/artifact)
+function cleanRR(rrs){
+  const out = [];
+  for (const r of rrs){
+    if (r < 300 || r > 2000) continue;
+    if (out.length && Math.abs(r - out[out.length-1]) / out[out.length-1] > 0.2) continue;
+    out.push(r);
+  }
+  return out;
+}
+function rmssd(rrs){
+  const c = cleanRR(rrs); if (c.length < 10) return null;
+  let s = 0; for (let i=1;i<c.length;i++) s += (c[i]-c[i-1])**2;
+  return Math.sqrt(s/(c.length-1));
+}
+// Banister TRIMP increment for dt seconds at heart rate hr
+function trimp(hr, dt){
+  const rest = baselineRHR(), mx = maxHR();
+  const r = Math.max(0, Math.min(1, (hr - rest) / (mx - rest)));
+  const k = settings.sex === "f" ? 1.67 : 1.92;
+  return (dt/60) * r * 0.64 * Math.exp(k * r);
+}
+// Map cumulative TRIMP to a 0–21 scale (logarithmic-ish, saturating like a strain score)
+const loadScore = t => 21 * (1 - Math.exp(-t / 160));
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active", x===b));
+  document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("active", s.id==="tab-"+b.dataset.tab));
+  if (b.dataset.tab === "today") renderToday();
+  if (b.dataset.tab === "history") renderHistory();
+  if (b.dataset.tab === "live") drawHR();
+});
+
+// ---------- bluetooth ----------
+if (!navigator.bluetooth) { $("noBle").style.display = "block"; $("btnConnect").disabled = true; }
+
+$("btnConnect").onclick = async () => {
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{namePrefix: "WHOOP"}, {services: ["heart_rate"]}],
+      optionalServices: ["heart_rate","battery_service","device_information", WHOOP_SVC]
+    });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    await connect();
+  } catch (e) { if (e.name !== "NotFoundError") alert("Connect failed: " + e.message); }
+};
+$("btnDisconnect").onclick = () => { if (device?.gatt.connected) device.gatt.disconnect(); };
+
+async function connect(){
+  setPill("Connecting…");
+  server = await device.gatt.connect();
+  const hrSvc = await server.getPrimaryService("heart_rate");
+  const hrChar = await hrSvc.getCharacteristic("heart_rate_measurement");
+  hrChar.addEventListener("characteristicvaluechanged", e => onHR(e.target.value));
+  await hrChar.startNotifications();
+  try {
+    const b = await (await server.getPrimaryService("battery_service")).getCharacteristic("battery_level");
+    const show = v => $("batt").textContent = v.getUint8(0) + "%";
+    show(await b.readValue());
+    b.addEventListener("characteristicvaluechanged", e => show(e.target.value));
+    try { await b.startNotifications(); } catch {}
+  } catch {}
+  setPill(device.name || "Connected", true);
+  $("btnDisconnect").disabled = false; $("btnConnect").disabled = true;
+  $("btnWorkout").disabled = false; $("btnMorning").disabled = false; $("btnLab").disabled = false;
+}
+
+async function onDisconnected(){
+  setPill("Reconnecting…");
+  labOn = false; $("btnLab").textContent = "Start listening";
+  for (let i=0;i<5;i++){
+    try { await new Promise(r=>setTimeout(r, 1000*(i+1))); await connect(); return; } catch {}
+  }
+  setPill("Not connected");
+  $("btnDisconnect").disabled = true; $("btnConnect").disabled = false;
+  $("btnWorkout").disabled = true; $("btnMorning").disabled = true; $("btnLab").disabled = true;
+}
+function setPill(t, on){ const p = $("connPill"); p.textContent = t; p.classList.toggle("on", !!on); }
+
+// Standard Heart Rate Measurement (0x2A37) parser
+function onHR(v){
+  const flags = v.getUint8(0); let i = 1;
+  const hr = (flags & 1) ? v.getUint16(i, true) : v.getUint8(i); i += (flags & 1) ? 2 : 1;
+  if (flags & 0x08) i += 2;                       // energy expended
+  const rrs = [];
+  if (flags & 0x10) for (; i + 1 < v.byteLength; i += 2) rrs.push(Math.round(v.getUint16(i, true) / 1024 * 1000));
+  const now = Date.now();
+  if (hr > 0) hrBuf.push({t: now, hr});
+  rrs.forEach(r => rrBuf.push({t: now, rr: r}));
+  const cut = now - 10*60*1000;
+  while (hrBuf.length && hrBuf[0].t < cut) hrBuf.shift();
+  while (rrBuf.length && rrBuf[0].t < cut) rrBuf.shift();
+
+  $("hr").textContent = hr || "--";
+  const z = zoneOf(hr);
+  $("hrZoneLabel").textContent = `${ZONE_NAMES[z]} · ${Math.round(hr/maxHR()*100)}% of max`;
+  $("hrZoneLabel").style.color = ZONE_COLORS[z];
+  if (rrs.length) $("rr").textContent = rrs[rrs.length-1];
+  $("rrNote").textContent = rrBuf.length ? "" : "No RR intervals received yet. HRV needs them; stay still with a snug strap.";
+  const r = rmssd(rrBuf.filter(x => x.t > now - 60000).map(x => x.rr));
+  $("hrv").textContent = r ? Math.round(r) : "--";
+
+  if (session) tickSession(hr, rrs, now);
+  drawHR();
+}
+
+// ---------- sessions ----------
+let lastTick = 0;
+function startSession(type){
+  session = {type, start: Date.now(), hr: [], rr: [], trimp: 0, zones:[0,0,0,0,0,0]};
+  lastTick = Date.now();
+  if (navigator.wakeLock) navigator.wakeLock.request("screen").then(l => session && (session.lock = l)).catch(()=>{});
+  updateSessionButtons();
+  if (type === "morning") setTimeout(() => session?.type === "morning" && stopSession(), 3*60*1000);
+}
+function tickSession(hr, rrs, now){
+  const dt = Math.min(5, (now - lastTick)/1000); lastTick = now;
+  if (hr > 0){ session.hr.push(hr); session.trimp += trimp(hr, dt); session.zones[zoneOf(hr)] += dt; }
+  session.rr.push(...rrs);
+  const dur = (now - session.start)/1000;
+  $("sDur").textContent = fmtDur(dur);
+  $("sAvg").textContent = Math.round(session.hr.reduce((a,b)=>a+b,0)/session.hr.length);
+  $("sStrain").textContent = loadScore(session.trimp).toFixed(1);
+  if (session.type === "morning") $("sessionNote").textContent = `Lie still… ${fmtDur(180 - dur)} left`;
+}
+function stopSession(){
+  const s = session; session = null;
+  try { s.lock?.release(); } catch {}
+  if (s.hr.length < 10) { updateSessionButtons(); return; }
+  const rec = {
+    type: s.type, start: s.start, end: Date.now(),
+    avg: Math.round(s.hr.reduce((a,b)=>a+b,0)/s.hr.length), max: Math.max(...s.hr),
+    strain: +loadScore(s.trimp).toFixed(1), trimp: s.trimp, zones: s.zones.map(Math.round),
+    hr: downsample(s.hr, 600)
+  };
+  if (s.type === "morning"){
+    // resting HR = 10th percentile of last 2 min; HRV = RMSSD of last 2 min of beats (skip settling)
+    const tail = s.hr.slice(-120).sort((a,b)=>a-b);
+    rec.rhr = tail[Math.floor(tail.length*0.1)];
+    rec.rmssd = Math.round(rmssd(s.rr.slice(Math.floor(s.rr.length/3))) || 0) || null;
+    $("sessionNote").textContent = rec.rmssd ? `Saved: HRV ${rec.rmssd} ms, resting HR ${rec.rhr}` : "Not enough clean beats for HRV. Try again lying still.";
+  } else $("sessionNote").textContent = `Saved workout: ${fmtDur((rec.end-rec.start)/1000)}, load ${rec.strain}`;
+  sessions.push(rec); store.set("sessions", sessions);
+  updateSessionButtons();
+}
+function downsample(a, n){ if (a.length <= n) return a; const f = a.length/n; return Array.from({length:n},(_,i)=>a[Math.floor(i*f)]); }
+function updateSessionButtons(){
+  const w = $("btnWorkout"), m = $("btnMorning");
+  w.textContent = session?.type === "workout" ? "Stop workout" : "Start workout";
+  m.textContent = session?.type === "morning" ? "Cancel check" : "Morning check (3 min)";
+  w.disabled = !server || (session && session.type !== "workout");
+  m.disabled = !server || (session && session.type !== "morning");
+  if (!session){ $("sDur").textContent = "0:00"; $("sAvg").textContent = "--"; $("sStrain").textContent = "0.0"; }
+}
+$("btnWorkout").onclick = () => session ? stopSession() : startSession("workout");
+$("btnMorning").onclick = () => { if (session){ session = null; updateSessionButtons(); } else startSession("morning"); };
+
+// ---------- charts ----------
+function setupCanvas(c){
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w*dpr || c.height !== h*dpr){ c.width = w*dpr; c.height = h*dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,w,h);
+  return [g, w, h];
+}
+function lineChart(c, pts, {color="#3ddc84", min, max, label=v=>Math.round(v), xLabel}={}){
+  const [g, w, h] = setupCanvas(c);
+  if (pts.length < 2){ g.fillStyle="#8a96a3"; g.font="13px sans-serif"; g.fillText("Not enough data yet", 10, h/2); return; }
+  const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  let y0 = min ?? Math.min(...ys), y1 = max ?? Math.max(...ys); if (y1 === y0){ y0 -= 1; y1 += 1; }
+  const pad = {l:34, r:8, t:8, b:xLabel?18:8};
+  const X = x => pad.l + (x-x0)/(x1-x0||1)*(w-pad.l-pad.r), Y = y => h-pad.b - (y-y0)/(y1-y0)*(h-pad.t-pad.b);
+  g.strokeStyle="#232a32"; g.fillStyle="#8a96a3"; g.font="11px sans-serif"; g.lineWidth=1;
+  for (let i=0;i<=3;i++){ const v = y0 + (y1-y0)*i/3, y = Y(v); g.beginPath(); g.moveTo(pad.l,y); g.lineTo(w-pad.r,y); g.stroke(); g.fillText(label(v), 2, y+4); }
+  if (xLabel){ g.fillText(xLabel(x0), pad.l, h-4); const t = xLabel(x1); g.fillText(t, w-pad.r-g.measureText(t).width, h-4); }
+  g.strokeStyle=color; g.lineWidth=2; g.lineJoin="round"; g.beginPath();
+  pts.forEach((p,i)=> i ? g.lineTo(X(p[0]),Y(p[1])) : g.moveTo(X(p[0]),Y(p[1]))); g.stroke();
+  if (pts.length < 60) { g.fillStyle=color; pts.forEach(p=>{ g.beginPath(); g.arc(X(p[0]),Y(p[1]),2.5,0,7); g.fill(); }); }
+}
+function drawHR(){
+  if (!$("tab-live").classList.contains("active")) return;
+  const now = Date.now();
+  const pts = hrBuf.filter(p=>p.t > now-5*60*1000).map(p=>[p.t, p.hr]);
+  lineChart($("hrChart"), pts, {color: ZONE_COLORS[zoneOf(pts.at(-1)?.[1]||0)] , xLabel: t => fmtTime(t)});
+  const zb = $("zoneBar"); const src = session ? session.zones : null;
+  if (src){ const tot = src.reduce((a,b)=>a+b,0)||1; zb.innerHTML = src.map((s,i)=>`<div style="width:${s/tot*100}%;background:${ZONE_COLORS[i]}"></div>`).join(""); }
+  else zb.innerHTML = ZONE_COLORS.map(c=>`<div style="flex:1;background:${c};opacity:.35"></div>`).join("");
+}
+addEventListener("resize", drawHR);
+
+// ---------- recovery ----------
+function recovery(){
+  const m = sessions.filter(s=>s.type==="morning" && s.rmssd);
+  if (!m.length) return null;
+  const today = m.at(-1), base = m.slice(-31, -1);
+  if (base.length < 4) return {today, building: base.length};
+  const ln = base.map(s=>Math.log(s.rmssd)), mu = ln.reduce((a,b)=>a+b,0)/ln.length;
+  const sd = Math.max(0.05, Math.sqrt(ln.reduce((a,b)=>a+(b-mu)**2,0)/ln.length));
+  const rh = base.map(s=>s.rhr), rmu = rh.reduce((a,b)=>a+b,0)/rh.length;
+  const rsd = Math.max(1.5, Math.sqrt(rh.reduce((a,b)=>a+(b-rmu)**2,0)/rh.length));
+  const z = (Math.log(today.rmssd)-mu)/sd - 0.5*(today.rhr-rmu)/rsd;
+  return {today, score: Math.round(Math.max(1, Math.min(99, 50 + 22*z)))};
+}
+function drawRing(score){
+  const c = $("ring"), g = c.getContext("2d"); g.clearRect(0,0,300,300);
+  const col = score == null ? "#4b5563" : score >= 67 ? "#3ddc84" : score >= 34 ? "#f5c542" : "#ff5a5f";
+  g.lineWidth = 22; g.lineCap = "round";
+  g.strokeStyle = "#1b2027"; g.beginPath(); g.arc(150,150,120,0,Math.PI*2); g.stroke();
+  if (score != null){ g.strokeStyle = col; g.beginPath(); g.arc(150,150,120,-Math.PI/2,-Math.PI/2+Math.PI*2*score/100); g.stroke(); }
+  g.fillStyle = "#e8ecf0"; g.font = "bold 64px -apple-system,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(score == null ? "--" : score + "%", 150, 150);
+}
+function renderToday(){
+  const r = recovery();
+  drawRing(r?.score ?? null);
+  $("recNote").textContent = !r ? "Do a morning check to get your first reading."
+    : r.building != null ? `Building your baseline: ${r.building}/4 mornings. Score appears after 5 checks.`
+    : `Based on your last ${Math.min(30, sessions.filter(s=>s.type==="morning"&&s.rmssd).length-1)} mornings.`;
+  $("tHrv").textContent = r?.today.rmssd ?? "--";
+  $("tRhr").textContent = r?.today.rhr ?? "--";
+  const d0 = new Date(); d0.setHours(0,0,0,0);
+  const tr = sessions.filter(s=>s.start >= d0.getTime()).reduce((a,s)=>a+(s.trimp||0),0);
+  $("tStrain").textContent = loadScore(tr).toFixed(1);
+  lineChart($("hrvTrend"), sessions.filter(s=>s.type==="morning"&&s.rmssd).slice(-60).map(s=>[s.start, s.rmssd]), {color:"#4fa3ff", xLabel: fmtDate});
+  const L = $("sessionList");
+  L.innerHTML = "<h2>Sessions</h2>" + (sessions.length ? sessions.slice(-30).reverse().map(s => `
+    <div class="item"><div><b>${s.type === "morning" ? "Morning check" : "Workout"}</b><div class="muted">${fmtDate(s.start)} · ${fmtTime(s.start)} · ${fmtDur((s.end-s.start)/1000)}</div></div>
+    <div style="text-align:right">${s.type==="morning" ? `HRV ${s.rmssd ?? "–"} · RHR ${s.rhr}` : `Load ${s.strain}`}<div class="muted">avg ${s.avg} · max ${s.max}</div></div></div>`).join("")
+    : '<p class="muted">No sessions yet.</p>');
+}
+
+// ---------- WHOOP CSV import ----------
+function parseCSV(text){
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i=0;i<text.length;i++){
+    const ch = text[i];
+    if (q){ if (ch === '"'){ if (text[i+1] === '"'){ cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ","){ row.push(cell); cell = ""; }
+    else if (ch === "\n" || ch === "\r"){ if (ch === "\r" && text[i+1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length){ row.push(cell); rows.push(row); }
+  const head = rows.shift() || [];
+  return rows.filter(r=>r.length > 1).map(r => Object.fromEntries(head.map((h,i)=>[h.trim(), r[i]])));
+}
+const findCol = (row, ...keys) => Object.keys(row).find(k => keys.every(x => k.toLowerCase().includes(x)));
+
+$("csvInput").onchange = async e => {
+  const out = history || {cycles:[], sleeps:[], workouts:[]}; const notes = [];
+  for (const f of e.target.files){
+    const rows = parseCSV(await f.text()); if (!rows.length) continue;
+    const name = f.name.toLowerCase(), r0 = rows[0];
+    const num = (r, c) => c && r[c] !== "" && r[c] != null ? Number(r[c]) : null;
+    if (name.includes("cycle") || findCol(r0,"recovery score")){
+      const c = {t: findCol(r0,"cycle start"), rec: findCol(r0,"recovery score"), hrv: findCol(r0,"heart rate variability"),
+        rhr: findCol(r0,"resting heart rate"), strain: findCol(r0,"day strain"), sleep: findCol(r0,"sleep performance"),
+        asleep: findCol(r0,"asleep duration"), temp: findCol(r0,"skin temp"), spo2: findCol(r0,"blood oxygen"), resp: findCol(r0,"respiratory")};
+      out.cycles = rows.map(r => ({t: Date.parse(r[c.t]), rec:num(r,c.rec), hrv:num(r,c.hrv), rhr:num(r,c.rhr), strain:num(r,c.strain),
+        sleep:num(r,c.sleep), asleep:num(r,c.asleep), temp:num(r,c.temp), spo2:num(r,c.spo2), resp:num(r,c.resp)}))
+        .filter(x=>!isNaN(x.t)).sort((a,b)=>a.t-b.t);
+      notes.push(`${out.cycles.length} days from ${f.name}`);
+    } else if (name.includes("sleep")){
+      const c = {t: findCol(r0,"sleep onset") || findCol(r0,"cycle start"), perf: findCol(r0,"sleep performance"), asleep: findCol(r0,"asleep duration"),
+        deep: findCol(r0,"deep") , rem: findCol(r0,"rem"), light: findCol(r0,"light"), nap: findCol(r0,"nap")};
+      out.sleeps = rows.filter(r => !c.nap || String(r[c.nap]).toLowerCase() !== "true")
+        .map(r => ({t: Date.parse(r[c.t]), perf:num(r,c.perf), asleep:num(r,c.asleep), deep:num(r,c.deep), rem:num(r,c.rem), light:num(r,c.light)}))
+        .filter(x=>!isNaN(x.t)).sort((a,b)=>a.t-b.t);
+      notes.push(`${out.sleeps.length} sleeps from ${f.name}`);
+    } else if (name.includes("workout")){
+      const c = {t: findCol(r0,"workout start"), act: findCol(r0,"activity name"), strain: findCol(r0,"activity strain"), avg: findCol(r0,"average hr"), dur: findCol(r0,"duration")};
+      out.workouts = rows.map(r => ({t: Date.parse(r[c.t]), act: r[c.act], strain:num(r,c.strain), avg:num(r,c.avg), dur:num(r,c.dur)}))
+        .filter(x=>!isNaN(x.t)).sort((a,b)=>a.t-b.t);
+      notes.push(`${out.workouts.length} workouts from ${f.name}`);
+    } else notes.push(`Skipped ${f.name} (unknown format)`);
+  }
+  history = out; store.set("history", history);
+  $("importNote").textContent = notes.join(" · ");
+  renderHistory();
+};
+
+function renderHistory(){
+  const box = $("historyCharts"); box.innerHTML = "";
+  if (!history?.cycles?.length && !history?.sleeps?.length){ box.innerHTML = '<div class="card muted">No WHOOP history imported yet.</div>'; return; }
+  const C = history.cycles || [];
+  const avg = (k, n) => { const v = C.slice(-n).map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
+  const f = (v, d=0) => v == null ? "--" : v.toFixed(d);
+  box.insertAdjacentHTML("beforeend", `<div class="card"><h2>Averages, last 30 days vs. all time</h2><div class="row">
+    <div class="stat"><div class="v">${f(avg("rec",30))}%</div><div class="l">Recovery (all: ${f(avg("rec",1e9))}%)</div></div>
+    <div class="stat"><div class="v">${f(avg("hrv",30))}</div><div class="l">HRV ms (all: ${f(avg("hrv",1e9))})</div></div>
+    <div class="stat"><div class="v">${f(avg("rhr",30))}</div><div class="l">RHR (all: ${f(avg("rhr",1e9))})</div></div>
+    <div class="stat"><div class="v">${f(avg("strain",30),1)}</div><div class="l">Day strain</div></div>
+    <div class="stat"><div class="v">${f(avg("asleep",30)/60,1)}h</div><div class="l">Sleep</div></div>
+    <div class="stat"><div class="v">${f(avg("sleep",30))}%</div><div class="l">Sleep perf.</div></div></div></div>`);
+  const charts = [["rec","Recovery %","#3ddc84"],["hrv","HRV (ms)","#4fa3ff"],["rhr","Resting HR","#ff5a5f"],["strain","Day strain","#f5c542"],["asleep","Sleep (hours)","#a78bfa", v=>v/60],["temp","Skin temp °C","#ff8c42"],["spo2","Blood oxygen %","#2dd4bf"],["resp","Respiratory rate","#94a3b8"]];
+  for (const [k, title, color, tf] of charts){
+    const raw = C.filter(x=>x[k]!=null).map(x=>[x.t, tf ? tf(x[k]) : x[k]]);
+    if (raw.length < 2) continue;
+    // 7-day rolling mean for readability
+    const pts = raw.map((p,i)=>{ const w = raw.slice(Math.max(0,i-6), i+1); return [p[0], w.reduce((a,b)=>a+b[1],0)/w.length]; });
+    const id = "h_"+k;
+    box.insertAdjacentHTML("beforeend", `<div class="card"><h2>${title} <span class="muted">(7-day avg)</span></h2><canvas id="${id}"></canvas></div>`);
+    lineChart($(id), pts, {color, xLabel: t => new Date(t).toLocaleDateString(undefined,{month:"short",year:"2-digit"}), label: v => Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)});
+  }
+}
+
+// ---------- LAB: read-only capture of WHOOP private channels ----------
+// WHOOP 4.0 framing (to test against 5.0): [0xAA][len u16 LE][crc8][payload...][crc32 LE], total = len + 4
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
+// Verified against published WHOOP 4.0 packets: standard CRC-32 over bytes[4 .. len-4], stored little-endian
+function crc32std(bytes){ let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function analyze(bytes){
+  if (bytes[0] !== 0xAA) return "no-AA";
+  const len = bytes[1] | bytes[2] << 8, notes = [`len=${len}`, `total=${bytes.length}`];
+  if (bytes.length >= 8){
+    const tail = (bytes[bytes.length-4] | bytes[bytes.length-3]<<8 | bytes[bytes.length-2]<<16 | bytes[bytes.length-1]<<24) >>> 0;
+    const body = bytes.slice(4, bytes.length-4);
+    if (crc32std(body) === tail) notes.push("CRC=4.0-style✔");
+    else if (crc32std(bytes.slice(0, bytes.length-4)) === tail) notes.push("CRC=std-all✔");
+    else notes.push("CRC?");
+  }
+  notes.push(`type=0x${bytes[4]?.toString(16).padStart(2,"0")}`);
+  return notes.join(" ");
+}
+
+$("btnLab").onclick = async () => {
+  if (labOn){ labOn = false; $("btnLab").textContent = "Start listening"; return; }
+  try {
+    const svc = await server.getPrimaryService(WHOOP_SVC);
+    for (const uuid of WHOOP_NOTIFY){
+      try {
+        const ch = await svc.getCharacteristic(uuid);
+        const short = uuid.slice(0,8);
+        if (!ch._msBound){
+          ch.addEventListener("characteristicvaluechanged", e => {
+            if (!labOn) return;
+            const v = e.target.value, bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
+            labLog.push({t: Date.now(), ch: NOTIFY_NAMES[short], hex: hex(v), a: analyze(bytes)});
+            if (labLog.length > 5000) labLog.shift();
+            renderLab();
+          });
+          ch._msBound = true;
+        }
+        await ch.startNotifications();
+      } catch (e) { labLog.push({t: Date.now(), ch: uuid.slice(0,8), hex: "", a: "subscribe failed: " + e.message}); }
+    }
+    labOn = true; $("btnLab").textContent = "Stop listening"; renderLab();
+  } catch (e) { alert("Private service not available: " + e.message); }
+};
+let labRenderPending = false;
+function renderLab(){
+  if (labRenderPending) return; labRenderPending = true;
+  requestAnimationFrame(() => {
+    labRenderPending = false; store.set("lablog", labLog.slice(-2000));
+    const counts = {}; labLog.forEach(x => counts[x.ch] = (counts[x.ch]||0)+1);
+    $("labStats").textContent = `${labLog.length} packets · ` + Object.entries(counts).map(([k,v])=>`${k}: ${v}`).join(" · ");
+    $("labOut").textContent = labLog.slice(-150).map(x => `${new Date(x.t).toISOString().slice(11,23)} ${x.ch.padEnd(14)} ${x.a}\n  ${x.hex}`).join("\n");
+    const o = $("labOut"); o.scrollTop = o.scrollHeight;
+  });
+}
+const labText = () => JSON.stringify({device: device?.name || null, ua: navigator.userAgent, packets: labLog});
+$("btnCopy").onclick = async () => { try { await navigator.clipboard.writeText(labText()); alert(`Copied ${labLog.length} packets`); } catch { prompt("Copy this:", labText().slice(0, 50000)); } };
+$("btnDownload").onclick = () => download("whoop-lab-log.json", labText());
+$("btnClear").onclick = () => { if (confirm("Clear the lab log?")){ labLog = []; store.set("lablog", labLog); renderLab(); } };
+renderLab();
+
+// ---------- settings ----------
+function loadSettings(){ $("setAge").value = settings.age; $("setMax").value = settings.max; $("setRest").value = settings.rest; $("setSex").value = settings.sex; }
+$("btnSave").onclick = () => { settings = {age:$("setAge").value, max:$("setMax").value, rest:$("setRest").value, sex:$("setSex").value}; store.set("settings", settings); alert("Saved. Max HR: " + maxHR()); };
+function download(name, text){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download = name; a.click(); }
+$("btnExport").onclick = () => download("mystrap-data.json", JSON.stringify({settings, sessions, history}));
+$("btnWipe").onclick = () => { if (confirm("Delete all sessions, imported history and logs?")){ ["sessions","history","lablog"].forEach(k=>localStorage.removeItem("ms_"+k)); location.reload(); } };
+loadSettings(); drawHR(); updateSessionButtons();
+</script>
+</body>
+</html>

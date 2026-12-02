@@ -141,18 +141,26 @@
 <!-- ============ LAB ============ -->
 <section class="tab" id="tab-lab">
   <div class="card">
-    <h2>Protocol lab (read-only)</h2>
-    <p class="muted" style="margin-top:0">Listens to WHOOP's private channels (FD4B0003/4/5/7) and records the raw packets. It <b>never writes</b> to the strap. Leave it running for a few minutes, move around, put the strap on and off, then tap <b>Copy log</b> and paste it to Claude.</p>
+    <h2>Protocol lab (WHOOP 5.0)</h2>
+    <p class="muted" style="margin-top:0">Talks to WHOOP's private channel using the 5.0 protocol. Tap <b>Start listening</b>, try the buttons below, then <b>Copy log</b> and paste it to Claude.</p>
     <div class="btns">
       <button class="primary" id="btnLab" disabled>Start listening</button>
       <button id="btnCopy">Copy log</button>
       <button id="btnDownload">Download</button>
       <button class="danger" id="btnClear">Clear</button>
     </div>
-    <div class="btns" style="margin-top:8px">
-      <button id="btnProbe" disabled>Probe: send "HR broadcast ON"</button>
+    <h2 style="margin-top:14px">Safe questions (read-only)</h2>
+    <div class="btns">
+      <button class="cmd" data-cmd="7" disabled>Version</button>
+      <button class="cmd" data-cmd="26" disabled>Battery</button>
+      <button class="cmd" data-cmd="11" disabled>Clock</button>
+      <button class="cmd" data-cmd="34" disabled>Data range</button>
     </div>
-    <p class="muted" style="margin:6px 0 0">The probe sends one harmless command, the same setting that is already on, in WHOOP 4.0 format. If the strap replies, its 5.0 format matches the 4.0.</p>
+    <div class="btns" style="margin-top:8px">
+      <button class="cmd" data-cmd="buzz" disabled>Buzz the strap</button>
+      <button class="cmd" data-cmd="history" disabled>History preview</button>
+    </div>
+    <p class="muted" style="margin:6px 0 0"><b>Buzz</b> makes the strap vibrate once, which proves commands work. <b>History preview</b> asks for stored data for 20 seconds and <b>never confirms receipt</b>, so the strap keeps everything. Nothing is deleted.</p>
     <p class="muted" id="labStats"></p>
     <pre id="labOut"></pre>
   </div>
@@ -303,6 +311,7 @@ async function connect(){
 async function onDisconnected(){
   setPill("Reconnecting…");
   labOn = false; $("btnLab").textContent = "Start listening";
+  cmdChar = null; document.querySelectorAll("button.cmd").forEach(b => b.disabled = true);
   for (let i=0;i<5;i++){
     try { await new Promise(r=>setTimeout(r, 1000*(i+1))); await connect(); return; } catch {}
   }
@@ -539,66 +548,119 @@ function renderHistory(){
   }
 }
 
-// ---------- LAB: read-only capture of WHOOP private channels ----------
-// WHOOP 4.0 framing (to test against 5.0): [0xAA][len u16 LE][crc8][payload...][crc32 LE], total = len + 4
+// ---------- LAB: WHOOP 5.0 "Maverick" protocol ----------
+// Outer frame: AA | 01 | len u16 LE | roleA | roleB | CRC16(MODBUS) over bytes[0..5] LE | inner | CRC32(zlib) over inner LE
+// len = inner.length + 4. Inner: [packetType, seq, cmd, ...payload], zero-padded to a multiple of 4 when we send.
+// Both CRCs verified against a real 5.0 frame: aa0110000100208130cc0e0060df6d38c25500006d88eec4
 const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n=0;n<256;n++){ let c=n; for (let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; } return t; })();
-// Verified against published WHOOP 4.0 packets: standard CRC-32 over bytes[4 .. len-4], stored little-endian
-function crc32std(bytes){ let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
-function analyze(bytes){
-  if (bytes[0] !== 0xAA) return "no-AA";
-  const len = bytes[1] | bytes[2] << 8, notes = [`len=${len}`, `total=${bytes.length}`];
-  if (bytes.length >= 8){
-    const tail = (bytes[bytes.length-4] | bytes[bytes.length-3]<<8 | bytes[bytes.length-2]<<16 | bytes[bytes.length-1]<<24) >>> 0;
-    const body = bytes.slice(4, bytes.length-4);
-    if (crc32std(body) === tail) notes.push("CRC=4.0-style✔");
-    else if (crc32std(bytes.slice(0, bytes.length-4)) === tail) notes.push("CRC=std-all✔");
-    else notes.push("CRC?");
-  }
-  notes.push(`type=0x${bytes[4]?.toString(16).padStart(2,"0")}`);
-  return notes.join(" ");
+function crc32(bytes){ let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function crc16(bytes){ let c = 0xFFFF; for (const b of bytes){ c ^= b; for (let k=0;k<8;k++) c = c&1 ? (c>>>1)^0xA001 : c>>>1; } return c; }
+const u32 = (b, i) => (b[i] | b[i+1]<<8 | b[i+2]<<16 | b[i+3]<<24) >>> 0;
+const toHex = b => Array.from(b, x => x.toString(16).padStart(2,"0")).join("");
+
+const PT = {0x23:"COMMAND",0x24:"CMD_RESPONSE",0x28:"REALTIME",0x2B:"REALTIME_RAW",0x2F:"HISTORICAL",0x30:"EVENT",0x31:"METADATA",0x32:"CONSOLE_LOG",0x33:"IMU",0x34:"HIST_IMU"};
+const CMD = {1:"LINK_VALID",7:"VERSION",11:"GET_CLOCK",19:"HAPTIC",20:"ABORT_HISTORY",22:"SEND_HISTORY",23:"HISTORY_ACK",26:"BATTERY",34:"DATA_RANGE",96:"ENTER_HF_SYNC",97:"EXIT_HF_SYNC"};
+
+function encodeCmd(seq, cmd, payload = []){
+  const inner = [0x23, seq & 0xff, cmd, ...payload]; while (inner.length % 4) inner.push(0);
+  const len = inner.length + 4, h = [0xAA, 0x01, len & 0xff, len >> 8, 0x00, 0x01], c16 = crc16(h), c32 = crc32(inner);
+  return new Uint8Array([...h, c16 & 0xff, c16 >> 8, ...inner, c32 & 0xff, c32>>>8 & 0xff, c32>>>16 & 0xff, c32>>>24 & 0xff]);
 }
+// Describe one complete frame
+function describe(f){
+  const okH = crc16(f.slice(0,6)) === (f[6] | f[7]<<8);
+  const inner = f.slice(8, f.length-4), okB = crc32(inner) === u32(f, f.length-4);
+  const t = inner[0], parts = [PT[t] || "type 0x"+t.toString(16), okH && okB ? "✔" : `CRC✘(h${+okH} b${+okB})`];
+  if (t === 0x24) parts.push("for " + (CMD[inner[2]] || "cmd " + inner[2]));
+  if (t === 0x28 && inner.length > 8) parts.push(`HR=${inner[8]}`);
+  if (t === 0x2F && inner.length > 10){ const ts = u32(inner, 7); parts.push(`rec#${u32(inner,3)} @ ${new Date(ts*1000).toISOString().slice(0,19)}`); }
+  if (t === 0x31) parts.push(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][inner[2]] || "sub " + inner[2]);
+  return {type: t, inner, text: parts.join(" ")};
+}
+// Reassemble frames that arrive split across several notifications
+const rxBuf = {};
+function feed(ch, bytes){
+  let b = rxBuf[ch] ? new Uint8Array([...rxBuf[ch], ...bytes]) : bytes;
+  const frames = [];
+  while (b.length){
+    const s = b.indexOf(0xAA);
+    if (s < 0){ frames.push({junk: b}); b = new Uint8Array(0); break; }
+    if (s > 0){ frames.push({junk: b.slice(0, s)}); b = b.slice(s); }
+    if (b.length < 8) break;
+    const total = 8 + (b[2] | b[3] << 8);
+    if (total > 2048){ frames.push({junk: b.slice(0,1)}); b = b.slice(1); continue; }
+    if (b.length < total) break;
+    frames.push({frame: b.slice(0, total)}); b = b.slice(total);
+  }
+  rxBuf[ch] = b.length ? b : null;
+  return frames;
+}
+const histStats = {active:false, frames:0, meta:[]};
+function logFrame(chName, item){
+  if (item.junk){ labLog.push({t: Date.now(), ch: chName, hex: toHex(item.junk), a: "unframed bytes"}); return; }
+  const d = describe(item.frame);
+  if (histStats.active && d.type === 0x2F){ histStats.frames++; if (histStats.frames > 40) return; } // keep log small: first 40 history frames
+  if (histStats.active && d.type === 0x31) histStats.meta.push(d.text);
+  labLog.push({t: Date.now(), ch: chName, hex: toHex(item.frame), a: d.text});
+}
+
+let cmdChar = null, seq = 1, warned = false;
+async function sendCmd(cmd, payload = [], label){
+  if (!cmdChar) cmdChar = await (await server.getPrimaryService(WHOOP_SVC)).getCharacteristic("fd4b0002-cce1-4033-93ce-002d5875f58a");
+  const pkt = encodeCmd(seq++, cmd, payload);
+  labLog.push({t: Date.now(), ch: "TX→STRAP", hex: toHex(pkt), a: label || CMD[cmd] || "cmd " + cmd});
+  renderLab();
+  await (cmdChar.writeValueWithResponse ? cmdChar.writeValueWithResponse(pkt) : cmdChar.writeValue(pkt));
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const HAPTIC = [1, 49,49,49,49,49,49,49,49, 1,0, 1]; // rev 1, 8 strong effects, loop 1, overall 1
+
+document.querySelectorAll("button.cmd").forEach(btn => btn.onclick = async () => {
+  if (!warned && !confirm("This sends commands to your strap over WHOOP's private channel. The buttons only read information, buzz once, or preview history without deleting it. Continue?")) return;
+  warned = true;
+  const c = btn.dataset.cmd;
+  try {
+    if (c === "buzz") await sendCmd(19, HAPTIC, "HAPTIC (buzz)");
+    else if (c === "history"){
+      btn.disabled = true; histStats.active = true; histStats.frames = 0; histStats.meta = [];
+      await sendCmd(96); await sleep(500);
+      await sendCmd(22);
+      for (let i = 20; i > 0; i--){ btn.textContent = `Listening… ${i}s (${histStats.frames} records)`; await sleep(1000); }
+      await sendCmd(20); await sendCmd(97);   // abort + exit sync. No ACK is ever sent, so the strap keeps its data.
+      histStats.active = false;
+      labLog.push({t: Date.now(), ch: "APP", hex: "", a: `history preview done: ${histStats.frames} HISTORICAL frames; metadata: ${histStats.meta.join(" | ") || "none"}`});
+      btn.textContent = "History preview"; btn.disabled = false; renderLab();
+    }
+    else await sendCmd(Number(c));
+  } catch (e) { labLog.push({t: Date.now(), ch: "APP", hex: "", a: "command failed: " + e.message}); histStats.active = false; btn.disabled = false; btn.textContent = btn.dataset.cmd === "history" ? "History preview" : btn.textContent; renderLab(); }
+});
 
 $("btnLab").onclick = async () => {
   if (labOn){ labOn = false; $("btnLab").textContent = "Start listening"; return; }
   try {
     const svc = await server.getPrimaryService(WHOOP_SVC);
+    const ok = [];
     for (const uuid of WHOOP_NOTIFY){
+      const short = uuid.slice(0,8), name = NOTIFY_NAMES[short];
       try {
         const ch = await svc.getCharacteristic(uuid);
-        const short = uuid.slice(0,8);
         if (!ch._msBound){
           ch.addEventListener("characteristicvaluechanged", e => {
             if (!labOn) return;
-            const v = e.target.value, bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-            labLog.push({t: Date.now(), ch: NOTIFY_NAMES[short], hex: hex(v), a: analyze(bytes)});
-            if (labLog.length > 5000) labLog.shift();
+            const v = e.target.value;
+            feed(name, new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))).forEach(it => logFrame(name, it));
+            if (labLog.length > 5000) labLog.splice(0, labLog.length - 5000);
             renderLab();
           });
           ch._msBound = true;
         }
-        await ch.startNotifications();
-      } catch (e) { labLog.push({t: Date.now(), ch: uuid.slice(0,8), hex: "", a: "subscribe failed: " + e.message}); }
+        await ch.startNotifications(); ok.push(name);
+      } catch (e) { labLog.push({t: Date.now(), ch: name, hex: "", a: "subscribe failed: " + e.message}); }
     }
-    labOn = true; $("btnLab").textContent = "Stop listening"; $("btnProbe").disabled = false;
-    labLog.push({t: Date.now(), ch: "APP", hex: "", a: "listening started"}); renderLab();
+    labOn = true; $("btnLab").textContent = "Stop listening";
+    document.querySelectorAll("button.cmd").forEach(b => b.disabled = false);
+    labLog.push({t: Date.now(), ch: "APP", hex: "", a: "listening on: " + ok.join(", ")}); renderLab();
   } catch (e) { alert("Private service not available: " + e.message); }
-};
-// Build a WHOOP 4.0-format command: AA 08 00 A8 | 23 seq cmd data | CRC32(LE) over bytes[4..]
-// Verified: buildCmd(0x08, 0x0e, 0x01) === "aa0800a823080e016c935474" (published 4.0 packet)
-function buildCmd(seq, cmd, data){
-  const body = [0x23, seq & 0xff, cmd, data], c = crc32std(body);
-  return new Uint8Array([0xaa, 0x08, 0x00, 0xa8, ...body, c & 0xff, c >>> 8 & 0xff, c >>> 16 & 0xff, c >>> 24 & 0xff]);
-}
-let probeSeq = 0x40;
-$("btnProbe").onclick = async () => {
-  if (!confirm('Send one command to the strap: "Heart-rate broadcast ON" (already on, so nothing changes). Continue?')) return;
-  try {
-    const ch = await (await server.getPrimaryService(WHOOP_SVC)).getCharacteristic("fd4b0002-cce1-4033-93ce-002d5875f58a");
-    const pkt = buildCmd(probeSeq++, 0x0e, 0x01);
-    labLog.push({t: Date.now(), ch: "TX→STRAP", hex: [...pkt].map(b=>b.toString(16).padStart(2,"0")).join(""), a: "probe HR broadcast ON"});
-    await (ch.writeValueWithoutResponse ? ch.writeValueWithoutResponse(pkt) : ch.writeValue(pkt));
-    renderLab();
-  } catch (e) { labLog.push({t: Date.now(), ch: "APP", hex: "", a: "probe failed: " + e.message}); renderLab(); }
 };
 let labRenderPending = false;
 function renderLab(){

@@ -162,8 +162,15 @@
     </div>
     <p class="muted" id="sessionNote" style="margin:12px 2px 0">Morning check: 3 minutes lying still right after waking. It measures HRV and resting HR for your recovery.</p>
   </div>
+
+  <div class="sect"><h3>Strap memory</h3><span>WHOOP 5.0</span></div>
+  <div class="card">
+    <div class="btns"><button class="primary" id="btnSync" disabled>Sync history</button></div>
+    <p class="muted" id="syncStatus" style="margin:12px 2px 0">Downloads what the strap recorded while you weren't connected (sleep, all-day data). Each piece is saved on this phone before the strap frees it.</p>
+  </div>
 </section>
 
+<!-- sync card lives at the end of Today -->
 <!-- ================= TRENDS ================= -->
 <section class="tab" id="tab-trends">
   <div class="top"><div><h1>Trends</h1><div class="sub">Your history, on this device</div></div></div>
@@ -357,7 +364,7 @@ async function connect(){
   } catch {}
   setPill(device.name || "Connected", true);
   $("btnDisconnect").disabled = false; $("btnConnect").disabled = true;
-  $("btnWorkout").disabled = false; $("btnMorning").disabled = false; $("btnLab").disabled = false;
+  $("btnWorkout").disabled = false; $("btnMorning").disabled = false; $("btnLab").disabled = false; $("btnSync").disabled = false;
 }
 
 async function onDisconnected(){
@@ -369,7 +376,7 @@ async function onDisconnected(){
   }
   setPill("Not connected");
   $("btnDisconnect").disabled = true; $("btnConnect").disabled = false;
-  $("btnWorkout").disabled = true; $("btnMorning").disabled = true; $("btnLab").disabled = true;
+  $("btnWorkout").disabled = true; $("btnMorning").disabled = true; $("btnLab").disabled = true; $("btnSync").disabled = true; if (sync) sync.cancel = true;
 }
 function setPill(t, on){ $("connPill").textContent = t; $("heartBtn").classList.toggle("on", !!on); $("liveTag").textContent = on ? "Live" : "Offline"; }
 
@@ -599,6 +606,7 @@ function describe(f){
   if (t === 0x28 && inner.length > 8) parts.push(`HR=${inner[8]}`);
   if (t === 0x2F && inner.length > 10){ const ts = u32(inner, 7); parts.push(`rec#${u32(inner,3)} @ ${new Date(ts*1000).toISOString().slice(0,19)}`); }
   if (t === 0x31) parts.push(["","HISTORY_START","HISTORY_END","HISTORY_COMPLETE"][inner[2]] || "sub " + inner[2]);
+  if (t === 0x32 && inner.length > 13) parts.push('"' + String.fromCharCode(...inner.slice(13).filter(c => c >= 32 && c < 127 || c === 10)).replace(/\n/g, " / ").trim() + '"');
   return {type: t, inner, text: parts.join(" ")};
 }
 // Reassemble frames that arrive split across several notifications
@@ -621,6 +629,7 @@ function feed(ch, bytes){
 }
 const histStats = {active:false, frames:0, meta:[]};
 function logFrame(chName, item){
+  if (item.frame && sync){ const ty = item.frame[8]; if (ty !== 0x24 && ty !== 0x31) return; } // keep the log light while syncing
   if (item.junk){ labLog.push({t: Date.now(), ch: chName, hex: toHex(item.junk), a: "unframed bytes"}); return; }
   const d = describe(item.frame);
   if (histStats.active && d.type === 0x2F){ histStats.frames++; if (histStats.frames > 40) return; } // keep log small: first 40 history frames
@@ -672,7 +681,7 @@ $("btnLab").onclick = async () => {
           ch.addEventListener("characteristicvaluechanged", e => {
             if (!labOn) return;
             const v = e.target.value;
-            feed(name, new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))).forEach(it => logFrame(name, it));
+            feed(name, new Uint8Array(v.buffer.slice(v.byteOffset, v.byteOffset + v.byteLength))).forEach(it => { if (it.frame) syncOnFrame(it.frame); logFrame(name, it); });
             if (labLog.length > 5000) labLog.splice(0, labLog.length - 5000);
             renderLab();
           });
@@ -807,11 +816,87 @@ function renderTrends(){
 let battPct = null;
 setInterval(() => { if ($("tab-today").classList.contains("active")) renderToday(); }, 5000);
 
+// ---------- SYNC: download the strap's stored history ----------
+// Protocol (WHOOP 5.0): ENTER_HF_SYNC(96) → SEND_HISTORY(22) → strap streams frames → METADATA HISTORY_END (sub 2)
+// → we SAVE the chunk locally, then ACK with HISTORY_ACK(23) [1, startId(4), endId(4)] (ids = inner[13..17], inner[17..21])
+// → strap frees that chunk and sends the next one … → METADATA HISTORY_COMPLETE (sub 3) → EXIT_HF_SYNC(97).
+// Without the ACK the strap re-sends HISTORY_END every ~2.5 s (seen in the user's log) and deletes nothing.
+function idb(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("mystrap", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("chunks", {keyPath: "id", autoIncrement: true});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function dbAdd(obj){ const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction("chunks", "readwrite"); tx.objectStore("chunks").add(obj); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+async function dbAll(){ const db = await idb(); return new Promise((res, rej) => { const q = db.transaction("chunks").objectStore("chunks").getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+
+let sync = null;
+function syncOnFrame(f){
+  if (!sync) return;
+  const inner = f.slice(8, f.length - 4), t = inner[0];
+  sync.lastAt = Date.now();
+  if (t === 0x31 && inner[2] === 3){ sync.done = true; return; }                       // HISTORY_COMPLETE
+  if (t === 0x31 && inner[2] === 2 && inner.length >= 21){                             // HISTORY_END
+    const start = Array.from(inner.slice(13, 17)), end = Array.from(inner.slice(17, 21)), key = toHex(start) + toHex(end);
+    if (key === sync.pendingKey) return;                                                // repeat while we're still saving
+    if (key === sync.lastAckedKey){ if (++sync.repeats >= 3) sync.stuck = true; return; } // strap ignored our ACK
+    sync.pendingKey = key;
+    const frames = sync.cur; sync.cur = [];
+    sync.chain = sync.chain.then(async () => {
+      await dbAdd({t: Date.now(), start: toHex(start), end: toHex(end), frames});      // 1) save on the phone
+      await sendCmd(23, [1, ...start, ...end], "HISTORY_ACK");                           // 2) only then confirm
+      sync.lastAckedKey = key; sync.pendingKey = null; sync.repeats = 0; sync.chunks++;
+      updateSyncUI();
+    }).catch(e => { sync.error = e.message; });
+    return;
+  }
+  sync.cur.push(toHex(f));
+  sync.types[t] = (sync.types[t] || 0) + 1;
+  if (t === 0x2F && inner.length > 10){ const ts = u32(inner, 7); sync.first = Math.min(sync.first ?? ts, ts); sync.last = Math.max(sync.last ?? ts, ts); }
+}
+function updateSyncUI(){
+  if (!sync) return;
+  const n = sync.types;
+  $("syncStatus").textContent = `${sync.chunks} chunks saved · ${n[0x2F]||0} health records · ${n[0x30]||0} events · ${n[0x32]||0} log lines`
+    + (sync.first ? ` · data from ${new Date(sync.first*1000).toLocaleString()} to ${new Date(sync.last*1000).toLocaleString()}` : "");
+}
+$("btnSync").onclick = async () => {
+  if (sync) { sync.cancel = true; return; }
+  if (!store.get("syncConsent", false)){
+    if (!confirm("Sync downloads the history stored on your strap.\n\nEach piece is saved on this phone first. Only then does the app confirm it, and the strap frees that memory, so the WHOOP app could no longer get it.\n\nContinue?")) return;
+    store.set("syncConsent", true);
+  }
+  if (!labOn) await $("btnLab").onclick();
+  sync = {cur: [], types: {}, chunks: 0, repeats: 0, chain: Promise.resolve(), lastAt: Date.now()};
+  $("btnSync").textContent = "Stop sync"; updateSyncUI();
+  let reason = "";
+  try {
+    await sendCmd(96); await sleep(500); await sendCmd(22);
+    while (true){
+      await sleep(500); updateSyncUI();
+      if (sync.done){ reason = "complete"; break; }
+      if (sync.cancel){ reason = "stopped by you"; break; }
+      if (sync.stuck){ reason = "the strap didn't accept the confirmation"; break; }
+      if (sync.error){ reason = "error: " + sync.error; break; }
+      if (Date.now() - sync.lastAt > 20000){ reason = "no more data"; break; }
+      if (sync.chunks >= 2000){ reason = "paused after 2000 chunks, tap again to continue"; break; }
+    }
+    await sync.chain;
+    if (!sync.done) await sendCmd(20);
+    await sendCmd(97);
+  } catch (e) { reason = "error: " + e.message; }
+  updateSyncUI();
+  $("syncStatus").textContent += ` — ${reason}.`;
+  labLog.push({t: Date.now(), ch: "APP", hex: "", a: "sync finished (" + reason + "): " + $("syncStatus").textContent}); renderLab();
+  sync = null; $("btnSync").textContent = "Sync history";
+};
+
 // ---------- settings ----------
 function loadSettings(){ $("setAge").value = settings.age; $("setMax").value = settings.max; $("setRest").value = settings.rest; $("setSex").value = settings.sex; }
 $("btnSave").onclick = () => { settings = {age:$("setAge").value, max:$("setMax").value, rest:$("setRest").value, sex:$("setSex").value}; store.set("settings", settings); alert("Saved. Max HR: " + maxHR()); };
 function download(name, text){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download = name; a.click(); }
-$("btnExport").onclick = () => download("mystrap-data.json", JSON.stringify({settings, sessions, history}));
+$("btnExport").onclick = async () => { let chunks = []; try { chunks = await dbAll(); } catch {} download("mystrap-data.json", JSON.stringify({settings, sessions, history, strapChunks: chunks})); };
 $("btnWipe").onclick = () => { if (confirm("Delete all sessions, imported history and logs?")){ ["sessions","history","lablog"].forEach(k=>localStorage.removeItem("ms_"+k)); location.reload(); } };
 loadSettings(); drawHR(); updateSessionButtons(); renderToday();
 </script>

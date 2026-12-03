@@ -308,7 +308,7 @@ function baselineRHR(){
 }
 
 // ---------- state ----------
-let device = null, server = null;
+let device = null, server = null, userDisc = false, reconnecting = false;
 const hrBuf = [];          // {t, hr}
 const rrBuf = [];          // {t, rr}
 let session = null;        // active session
@@ -379,7 +379,7 @@ $("btnConnect").onclick = async () => {
     await connect();
   } catch (e) { if (e.name !== "NotFoundError") alert("Connect failed: " + e.message); }
 };
-$("btnDisconnect").onclick = () => { if (device?.gatt.connected) device.gatt.disconnect(); };
+$("btnDisconnect").onclick = () => { userDisc = true; if (device?.gatt.connected) device.gatt.disconnect(); };
 
 async function connect(){
   setPill("Connecting…");
@@ -405,10 +405,17 @@ async function onDisconnected(){
   setPill("Reconnecting…");
   labOn = false; $("btnLab").textContent = "Start listening";
   cmdChar = null; document.querySelectorAll("button.cmd").forEach(b => b.disabled = true);
-  for (let i=0;i<5;i++){
-    try { await new Promise(r=>setTimeout(r, 1000*(i+1))); await connect(); return; } catch {}
+  if (sync) sync.cancel = true;
+  // iOS cuts Bluetooth when Bluefy goes to the background; keep trying while visible, resume when the app comes back.
+  if (!userDisc && !reconnecting){
+    reconnecting = true;
+    for (let i=0;i<5 && !document.hidden;i++){
+      try { await new Promise(r=>setTimeout(r, 1000*(i+1))); await connect(); reconnecting = false; return; } catch {}
+    }
+    reconnecting = false;
   }
-  setPill("Not connected");
+  userDisc = false;
+  setPill(document.hidden ? "Paused (app in background)" : "Not connected");
   $("btnDisconnect").disabled = true; $("btnConnect").disabled = false;
   $("btnWorkout").disabled = true; $("btnMorning").disabled = true; $("btnLab").disabled = true; $("btnSync").disabled = true; if (sync) sync.cancel = true;
 }
@@ -1051,6 +1058,19 @@ async function autoConnect(){
   } catch {}
 }
 $("tapBanner").onclick = () => $("btnConnect").click();
+// Coming back to Bluefy: reconnect silently to the strap we already have permission for, then auto-sync.
+async function resume(){
+  if (document.hidden || reconnecting) return;
+  if (device && !device.gatt.connected){
+    reconnecting = true; setPill("Reconnecting…");
+    for (let i=0;i<3;i++){ try { await connect(); break; } catch { await new Promise(r=>setTimeout(r, 1500)); } }
+    reconnecting = false;
+    if (!device.gatt.connected) setPill("Not connected");
+  } else if (!device) autoConnect();
+}
+document.addEventListener("visibilitychange", resume);
+window.addEventListener("pageshow", resume);
+window.addEventListener("focus", resume);
 // Sync on every connect if the last sync was >30 min ago (only after the user agreed to sync once).
 function autoSyncSoon(){
   if (sync || !store.get("syncConsent", false)) return;

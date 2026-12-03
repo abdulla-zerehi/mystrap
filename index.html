@@ -4,133 +4,175 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0b0d10">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0E1116">
 <title>MyStrap</title>
+<!-- Visual style inspired by NOOP's "Liquid Metal" design (github.com/ryanbr/noop). No NOOP code or assets are included. -->
 <style>
   :root{
-    --bg:#0b0d10; --card:#14181d; --line:#232a32; --text:#e8ecf0; --dim:#8a96a3;
-    --green:#3ddc84; --yellow:#f5c542; --red:#ff5a5f; --blue:#4fa3ff; --accent:#3ddc84;
+    --bg:#0E1116; --card:#1A1E24; --card2:#161a20; --line:rgba(255,255,255,.08); --line2:rgba(120,160,220,.16);
+    --text:#F4F6F8; --text2:#C8CFD8; --dim:#8A94A4;
+    --green:#03E095; --blue:#60A0E0; --accent:#60A0E0; --red:#E5483B; --heart:#FF6B81;
   }
-  *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Roboto,sans-serif}
-  body{padding:env(safe-area-inset-top) 0 calc(70px + env(safe-area-inset-bottom))}
-  header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px 6px}
-  header h1{font-size:20px;margin:0;letter-spacing:-.3px}
-  .pill{font-size:12px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--dim)}
-  .pill.on{color:var(--green);border-color:#1f5a3a}
-  main{padding:0 12px}
-  section.tab{display:none} section.tab.active{display:block}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
-  .card h2{font-size:13px;font-weight:600;color:var(--dim);margin:0 0 8px;text-transform:none}
-  .row{display:flex;gap:10px;flex-wrap:wrap}
-  .stat{flex:1 1 30%;min-width:90px}
-  .stat .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-  .stat .l{font-size:12px;color:var(--dim)}
-  .big{font-size:72px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-2px}
-  .unit{font-size:16px;color:var(--dim);font-weight:500;margin-left:4px}
-  button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:#20262e;color:var(--text);cursor:pointer}
-  button.primary{background:var(--accent);color:#06210f;font-weight:700}
-  button.danger{background:#3a1d20;color:#ff8a8e}
-  button:disabled{opacity:.4}
-  .btns{display:flex;gap:8px;flex-wrap:wrap}
-  .btns button{flex:1}
-  canvas{width:100%;height:160px;display:block}
-  .muted{color:var(--dim);font-size:13px}
-  .zones{display:flex;height:10px;border-radius:6px;overflow:hidden;margin-top:8px;background:#1b2027}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",Inter,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  body{padding:env(safe-area-inset-top) 0 calc(110px + env(safe-area-inset-bottom));min-height:100vh}
+  #sky{position:fixed;inset:0 0 auto 0;height:62vh;z-index:-1;transition:background 2s}
+  #sky::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,transparent 35%,var(--bg) 100%)}
+  main{padding:0 18px;max-width:640px;margin:0 auto}
+  section.tab{display:none} section.tab.active{display:block;animation:fade .35s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  /* header */
+  .top{display:flex;align-items:flex-start;justify-content:space-between;padding:26px 0 6px}
+  .top h1{font-size:40px;font-weight:800;margin:0;letter-spacing:-.8px;line-height:1.05}
+  .top .sub{color:var(--text2);font-size:16px;margin-top:4px}
+  .icons{display:flex;gap:10px;align-items:center;margin-top:6px}
+  .iconbtn{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:0;color:var(--text);padding:0;cursor:pointer}
+  .iconbtn.dark{background:rgba(10,12,16,.7)}
+  .iconbtn svg{width:24px;height:24px}
+  #heartBtn svg{fill:none;stroke:var(--text);stroke-width:2;transition:all .3s}
+  #heartBtn.on svg{fill:var(--green);stroke:var(--green)}
+  #heartBtn.on{animation:beat 1s infinite}
+  @keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.08)}24%{transform:scale(1)}}
+  .wordmark{text-align:center;letter-spacing:.9em;font-weight:700;color:rgba(255,255,255,.55);font-size:15px;margin:22px 0 18px;padding-left:.9em}
+  #connPill{font-size:12px;color:var(--text2);letter-spacing:.06em;margin-top:6px}
+
+  /* hero vessels */
+  .hero{background:linear-gradient(180deg,#1A1E24,#0E1116);border:1px solid rgba(255,255,255,.11);border-radius:30px;padding:20px 10px 18px;display:flex;justify-content:space-around;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  .vessel{display:flex;flex-direction:column;align-items:center;flex:1;cursor:pointer}
+  .vessel canvas{width:min(27vw,128px);height:min(27vw,128px)}
+  .vlabel{margin-top:12px;font-size:13px;font-weight:700;letter-spacing:.2em;color:var(--text2)}
+  .vlabel::after{content:" ›";letter-spacing:0;color:var(--dim)}
+  .vchip{margin-top:8px;font-size:10.5px;font-weight:700;letter-spacing:.18em;border:1.5px solid rgba(255,255,255,.28);color:var(--text2);border-radius:99px;padding:3px 10px}
+  #recNote{text-align:center;color:var(--dim);font-size:13px;margin:10px 4px 0;min-height:18px}
+
+  /* sections & cards */
+  .sect{display:flex;justify-content:space-between;align-items:baseline;margin:28px 4px 10px}
+  .sect h3{margin:0;font-size:13.5px;font-weight:700;letter-spacing:.2em;color:var(--text2);text-transform:uppercase}
+  .sect span{color:var(--text2);font-size:15px}
+  .sect span.accent{color:var(--accent);font-weight:700;letter-spacing:.16em;font-size:13px}
+  .card{background:linear-gradient(180deg,rgba(30,35,42,.92),rgba(22,26,32,.92));border:1px solid var(--line2);border-radius:24px;padding:18px;margin:0 0 12px}
+  .card h2{font-size:13.5px;font-weight:700;letter-spacing:.2em;color:var(--text2);margin:0 0 4px;text-transform:uppercase}
+  .muted{color:var(--dim);font-size:14px}
+  .bpm{display:flex;align-items:baseline;gap:8px;margin:6px 0 2px}
+  .bpm .big{font-size:58px;font-weight:800;letter-spacing:-2px;font-variant-numeric:tabular-nums;line-height:1}
+  .bpm .unit{color:var(--dim);font-size:16px}
+  canvas.chart{width:100%;height:150px;display:block;margin-top:8px}
+  .zones{display:flex;height:6px;border-radius:6px;overflow:hidden;margin-top:12px;background:#11151a}
   .zones div{height:100%}
-  nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0f1216ee;backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  nav button{flex:1;background:none;border-radius:0;padding:12px 4px;color:var(--dim);font-size:12px}
-  nav button.active{color:var(--accent)}
-  .list .item{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+
+  /* list cards (like NOOP "Your cards") */
+  .row{display:flex;align-items:center;gap:14px;background:linear-gradient(180deg,rgba(30,35,42,.92),rgba(22,26,32,.92));border:1px solid var(--line2);border-radius:22px;padding:14px 16px;margin:0 0 10px}
+  .row canvas{width:44px;height:44px;flex:none}
+  .row .t{flex:1;min-width:0}
+  .row .t b{display:block;font-size:14px;letter-spacing:.16em;font-weight:700}
+  .row .t span{color:var(--text2);font-size:15px}
+  .row .v{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .row .v small{font-size:15px;color:var(--text2);font-weight:500}
+  .row .chev{color:var(--dim);font-size:22px;margin-left:2px}
+
+  /* buttons */
+  button{font:inherit;border:0;border-radius:16px;padding:14px 16px;background:rgba(255,255,255,.08);color:var(--text);cursor:pointer;border:1px solid var(--line)}
+  button.primary{background:linear-gradient(180deg,#2a8f6f,#127055);border-color:rgba(3,224,149,.35);color:#eafff6;font-weight:700}
+  button.danger{background:rgba(229,72,59,.14);color:#ff8a80;border-color:rgba(229,72,59,.3)}
+  button:disabled{opacity:.38}
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  .btns button{flex:1}
+  .stats{display:flex;gap:10px;margin:4px 0 12px}
+  .stat{flex:1}
+  .stat .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stat .l{font-size:12px;color:var(--dim);letter-spacing:.08em;text-transform:uppercase}
+
+  /* floating tab bar */
+  nav{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));max-width:600px;margin:0 auto;display:flex;padding:6px;border-radius:999px;background:rgba(22,26,32,.72);backdrop-filter:blur(22px) saturate(1.4);-webkit-backdrop-filter:blur(22px) saturate(1.4);border:1px solid rgba(255,255,255,.12);box-shadow:0 10px 40px rgba(0,0,0,.5);z-index:10}
+  nav button{flex:1;background:none;border:0;border-radius:999px;padding:8px 2px 6px;color:var(--text2);font-size:12px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav button svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  nav button.active{color:var(--accent);background:rgba(96,160,224,.12)}
+
+  /* misc */
+  label{display:block;font-size:12px;color:var(--dim);margin:12px 0 6px;letter-spacing:.08em;text-transform:uppercase}
+  input,select{width:100%;font:inherit;padding:12px;border-radius:14px;border:1px solid var(--line2);background:rgba(10,12,16,.6);color:var(--text)}
+  pre{white-space:pre-wrap;word-break:break-all;font:11px/1.45 ui-monospace,Menlo,monospace;background:rgba(0,0,0,.35);border-radius:14px;padding:12px;max-height:340px;overflow:auto;margin:10px 0 0;color:var(--text2)}
+  .list .item{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
   .list .item:last-child{border:0}
-  label{display:block;font-size:13px;color:var(--dim);margin:8px 0 4px}
-  input,select{width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:#0f1317;color:var(--text)}
-  pre{white-space:pre-wrap;word-break:break-all;font:11px/1.4 ui-monospace,Menlo,monospace;background:#0f1317;border-radius:10px;padding:10px;max-height:320px;overflow:auto;margin:8px 0 0}
-  .ring{width:150px;height:150px;margin:4px auto 0;display:block}
-  .center{text-align:center}
-  .warn{background:#2a2412;border:1px solid #5a4a12;color:#f5d27a;border-radius:12px;padding:10px;font-size:13px}
+  .warn{background:rgba(242,197,61,.1);border:1px solid rgba(242,197,61,.3);color:#f5d27a;border-radius:18px;padding:12px;font-size:14px;margin-bottom:12px}
+  .credit{text-align:center;color:var(--dim);font-size:12px;margin:24px 0 0}
 </style>
 </head>
 <body>
-<header>
-  <h1>MyStrap</h1>
-  <span id="connPill" class="pill">Not connected</span>
-</header>
-
+<div id="sky"></div>
 <main>
-<!-- ============ LIVE ============ -->
-<section class="tab active" id="tab-live">
-  <div id="noBle" class="warn" style="display:none;margin-top:10px">
-    This browser can't use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> app. On a computer, use Chrome or Edge.
+
+<!-- ================= TODAY ================= -->
+<section class="tab active" id="tab-today">
+  <div class="top">
+    <div>
+      <h1>Today</h1>
+      <div class="sub" id="todayDate"></div>
+      <div id="connPill">Not connected</div>
+    </div>
+    <div class="icons">
+      <button class="iconbtn" id="heartBtn" title="Connect strap"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 3 1.4-1.9 3-3 5-3 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z"/></svg></button>
+      <button class="iconbtn dark" id="battBtn" title="Strap battery"><canvas id="battRing" width="92" height="92" style="width:46px;height:46px"></canvas></button>
+    </div>
   </div>
+
+  <div class="wordmark">MYSTRAP</div>
+
+  <div class="hero">
+    <div class="vessel" data-go="trends"><canvas id="vRec" width="256" height="256"></canvas><div class="vlabel">RECOVERY</div><div class="vchip" id="vRecChip">MINE</div></div>
+    <div class="vessel" data-go="trends"><canvas id="vLoad" width="256" height="256"></canvas><div class="vlabel">LOAD</div><div class="vchip">TODAY</div></div>
+    <div class="vessel" data-go="trends"><canvas id="vHrv" width="256" height="256"></canvas><div class="vlabel">HRV</div><div class="vchip" id="vHrvChip">MS</div></div>
+  </div>
+  <div id="recNote"></div>
+
+  <div class="sect"><h3>Heart rate</h3><span id="liveTag">Live</span></div>
   <div class="card">
+    <h2>Beats per minute</h2>
+    <div class="muted" id="hrZoneLabel">Strap not connected</div>
+    <div class="bpm"><span class="big" id="hr">--</span><span class="unit">bpm</span></div>
+    <canvas class="chart" id="hrChart"></canvas>
+    <div class="zones" id="zoneBar"></div>
+  </div>
+
+  <div class="sect"><h3>Your cards</h3></div>
+  <div class="row"><canvas id="iRhr" width="88" height="88"></canvas><div class="t"><b>RESTING HR</b><span>From morning check</span></div><div class="v"><span id="tRhr">--</span> <small>bpm</small></div><span class="chev">›</span></div>
+  <div class="row"><canvas id="iHrv" width="88" height="88"></canvas><div class="t"><b>HRV</b><span>Live, last 60 s</span></div><div class="v"><span id="hrv">--</span> <small>ms</small></div><span class="chev">›</span></div>
+  <div class="row"><canvas id="iMhrv" width="88" height="88"></canvas><div class="t"><b>MORNING HRV</b><span>Recovery input</span></div><div class="v"><span id="tHrv">--</span> <small>ms</small></div><span class="chev">›</span></div>
+  <div class="row"><canvas id="iLoad" width="88" height="88"></canvas><div class="t"><b>LOAD</b><span>Today, 0–21</span></div><div class="v" id="tStrain">--</div><span class="chev">›</span></div>
+  <div class="row"><canvas id="iBatt" width="88" height="88"></canvas><div class="t"><b>BATTERY</b><span>Strap</span></div><div class="v" id="batt">--</div><span class="chev">›</span></div>
+  <div class="row"><canvas id="iRr" width="88" height="88"></canvas><div class="t"><b>LAST BEAT</b><span id="rrNote">RR interval</span></div><div class="v"><span id="rr">--</span> <small>ms</small></div><span class="chev">›</span></div>
+
+  <div class="sect"><h3>Session</h3><span id="sessionTag"></span></div>
+  <div class="card">
+    <div id="noBle" class="warn" style="display:none">This browser can't use Bluetooth. On iPhone, open this page in the free <b>Bluefy</b> app. On a computer, use Chrome or Edge.</div>
+    <div class="stats">
+      <div class="stat"><div class="v" id="sDur">0:00</div><div class="l">Duration</div></div>
+      <div class="stat"><div class="v" id="sAvg">--</div><div class="l">Avg HR</div></div>
+      <div class="stat"><div class="v" id="sStrain">0.0</div><div class="l">Load</div></div>
+    </div>
     <div class="btns">
       <button class="primary" id="btnConnect">Connect strap</button>
       <button id="btnDisconnect" disabled>Disconnect</button>
     </div>
-    <p class="muted" style="margin:8px 0 0">Close the WHOOP app first. HR Broadcast must stay enabled on the strap.</p>
-  </div>
-
-  <div class="card center">
-    <div><span class="big" id="hr">--</span><span class="unit">bpm</span></div>
-    <div class="muted" id="hrZoneLabel">&nbsp;</div>
-    <div class="zones" id="zoneBar"></div>
-  </div>
-
-  <div class="card">
-    <h2>Heart rate, last 5 min</h2>
-    <canvas id="hrChart"></canvas>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <div class="stat"><div class="v" id="hrv">--</div><div class="l">HRV (RMSSD, 60 s)</div></div>
-      <div class="stat"><div class="v" id="rr">--</div><div class="l">Last RR (ms)</div></div>
-      <div class="stat"><div class="v" id="batt">--</div><div class="l">Battery</div></div>
-    </div>
-    <p class="muted" id="rrNote" style="margin:8px 0 0"></p>
-  </div>
-
-  <div class="card">
-    <h2>Session</h2>
-    <div class="row">
-      <div class="stat"><div class="v" id="sDur">0:00</div><div class="l">Duration</div></div>
-      <div class="stat"><div class="v" id="sAvg">--</div><div class="l">Avg HR</div></div>
-      <div class="stat"><div class="v" id="sStrain">0.0</div><div class="l">Load (0–21)</div></div>
-    </div>
     <div class="btns" style="margin-top:10px">
+      <button id="btnMorning" disabled>Morning check</button>
       <button id="btnWorkout" disabled>Start workout</button>
-      <button id="btnMorning" disabled>Morning check (3 min)</button>
     </div>
-    <p class="muted" id="sessionNote" style="margin:8px 0 0">Do the morning check lying still right after waking. It measures HRV and resting HR for your recovery score.</p>
+    <p class="muted" id="sessionNote" style="margin:12px 2px 0">Morning check: 3 minutes lying still right after waking. It measures HRV and resting HR for your recovery.</p>
   </div>
 </section>
 
-<!-- ============ TODAY ============ -->
-<section class="tab" id="tab-today">
-  <div class="card center">
-    <h2>Recovery</h2>
-    <canvas class="ring" id="ring" width="300" height="300"></canvas>
-    <div class="muted" id="recNote"></div>
-  </div>
+<!-- ================= TRENDS ================= -->
+<section class="tab" id="tab-trends">
+  <div class="top"><div><h1>Trends</h1><div class="sub">Your history, on this device</div></div></div>
+  <div class="sect"><h3>Morning HRV</h3></div>
+  <div class="card"><canvas class="chart" id="hrvTrend"></canvas></div>
+  <div class="sect"><h3>Sessions</h3></div>
+  <div class="card list" id="sessionList"></div>
+  <div class="sect"><h3>WHOOP history</h3></div>
   <div class="card">
-    <div class="row">
-      <div class="stat"><div class="v" id="tHrv">--</div><div class="l">Morning HRV (ms)</div></div>
-      <div class="stat"><div class="v" id="tRhr">--</div><div class="l">Resting HR</div></div>
-      <div class="stat"><div class="v" id="tStrain">--</div><div class="l">Today's load</div></div>
-    </div>
-  </div>
-  <div class="card">
-    <h2>Morning HRV trend</h2>
-    <canvas id="hrvTrend"></canvas>
-  </div>
-  <div class="card list" id="sessionList"><h2>Sessions</h2></div>
-</section>
-
-<!-- ============ HISTORY (WHOOP export) ============ -->
-<section class="tab" id="tab-history">
-  <div class="card">
-    <h2>Your WHOOP history</h2>
     <p class="muted" style="margin-top:0">Import <b>physiological_cycles.csv</b> (and optionally <b>sleeps.csv</b>, <b>workouts.csv</b>) from your WHOOP data export. Everything stays on this device.</p>
     <input type="file" id="csvInput" accept=".csv,text/csv" multiple>
     <p class="muted" id="importNote"></p>
@@ -138,62 +180,72 @@
   <div id="historyCharts"></div>
 </section>
 
-<!-- ============ LAB ============ -->
+<!-- ================= LAB ================= -->
 <section class="tab" id="tab-lab">
-  <div class="card">
-    <h2>Protocol lab (WHOOP 5.0)</h2>
+  <div class="top"><div><h1>Lab</h1><div class="sub">WHOOP 5.0 protocol</div></div></div>
+  <div class="card" style="margin-top:16px">
     <p class="muted" style="margin-top:0">Talks to WHOOP's private channel using the 5.0 protocol. Tap <b>Start listening</b>, try the buttons below, then <b>Copy log</b> and paste it to Claude.</p>
     <div class="btns">
       <button class="primary" id="btnLab" disabled>Start listening</button>
       <button id="btnCopy">Copy log</button>
+    </div>
+    <div class="btns" style="margin-top:10px">
       <button id="btnDownload">Download</button>
       <button class="danger" id="btnClear">Clear</button>
     </div>
-    <h2 style="margin-top:14px">Safe questions (read-only)</h2>
+  </div>
+  <div class="sect"><h3>Safe questions</h3><span>read-only</span></div>
+  <div class="card">
     <div class="btns">
       <button class="cmd" data-cmd="7" disabled>Version</button>
       <button class="cmd" data-cmd="26" disabled>Battery</button>
+    </div>
+    <div class="btns" style="margin-top:10px">
       <button class="cmd" data-cmd="11" disabled>Clock</button>
       <button class="cmd" data-cmd="34" disabled>Data range</button>
     </div>
-    <div class="btns" style="margin-top:8px">
+    <div class="btns" style="margin-top:10px">
       <button class="cmd" data-cmd="buzz" disabled>Buzz the strap</button>
       <button class="cmd" data-cmd="history" disabled>History preview</button>
     </div>
-    <p class="muted" style="margin:6px 0 0"><b>Buzz</b> makes the strap vibrate once, which proves commands work. <b>History preview</b> asks for stored data for 20 seconds and <b>never confirms receipt</b>, so the strap keeps everything. Nothing is deleted.</p>
+    <p class="muted" style="margin:12px 2px 0"><b>Buzz</b> makes the strap vibrate once, which proves commands work. <b>History preview</b> asks for stored data for 20 seconds and <b>never confirms receipt</b>, so the strap keeps everything. Nothing is deleted.</p>
+  </div>
+  <div class="card">
+    <h2>Log</h2>
     <p class="muted" id="labStats"></p>
     <pre id="labOut"></pre>
   </div>
 </section>
 
-<!-- ============ SETTINGS ============ -->
-<section class="tab" id="tab-settings">
+<!-- ================= MORE ================= -->
+<section class="tab" id="tab-more">
+  <div class="top"><div><h1>More</h1><div class="sub">Profile and data</div></div></div>
+  <div class="sect"><h3>About you</h3></div>
   <div class="card">
-    <h2>About you</h2>
     <label>Age</label><input type="number" id="setAge" min="10" max="99">
-    <label>Max HR (leave empty to estimate as 208 − 0.7 × age)</label><input type="number" id="setMax">
-    <label>Resting HR fallback (used until you do morning checks)</label><input type="number" id="setRest">
+    <label>Max HR (empty = 208 − 0.7 × age)</label><input type="number" id="setMax">
+    <label>Resting HR fallback</label><input type="number" id="setRest">
     <label>Sex (for the load formula)</label>
     <select id="setSex"><option value="m">Male</option><option value="f">Female</option></select>
-    <div class="btns" style="margin-top:12px"><button class="primary" id="btnSave">Save</button></div>
+    <div class="btns" style="margin-top:16px"><button class="primary" id="btnSave">Save</button></div>
   </div>
+  <div class="sect"><h3>Data</h3></div>
   <div class="card">
-    <h2>Data</h2>
     <div class="btns">
       <button id="btnExport">Export all data</button>
       <button class="danger" id="btnWipe">Delete all data</button>
     </div>
-    <p class="muted">Recovery and Load are this app's own formulas based on your HRV, resting HR and heart-rate zones. They are not WHOOP's proprietary scores.</p>
+    <p class="muted" style="margin-bottom:0">Recovery and Load are this app's own formulas based on your HRV, resting HR and heart-rate zones. They are not WHOOP's proprietary scores.</p>
   </div>
+  <p class="credit">Design inspired by NOOP's Liquid Metal (github.com/ryanbr/noop).</p>
 </section>
 </main>
 
 <nav>
-  <button data-tab="live" class="active">Live</button>
-  <button data-tab="today">Today</button>
-  <button data-tab="history">History</button>
-  <button data-tab="lab">Lab</button>
-  <button data-tab="settings">Settings</button>
+  <button data-tab="today" class="active"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>Today</button>
+  <button data-tab="trends"><svg viewBox="0 0 24 24"><path d="M3.5 4v16.5H21"/><path d="M6.5 15l4-4.5 3.5 3 5.5-6.5"/><path d="M16 7h3.5v3.5"/></svg>Trends</button>
+  <button data-tab="lab"><svg viewBox="0 0 24 24"><path d="M9 3.5h6M10 3.5v6L4.8 18.3A1.5 1.5 0 0 0 6.1 20.5h11.8a1.5 1.5 0 0 0 1.3-2.2L14 9.5v-6"/><path d="M7.5 14.5h9"/></svg>Lab</button>
+  <button data-tab="more"><svg viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></svg>More</button>
 </nav>
 
 <script>
@@ -202,7 +254,7 @@
 const WHOOP_SVC = "fd4b0001-cce1-4033-93ce-002d5875f58a";
 const WHOOP_NOTIFY = ["fd4b0003","fd4b0004","fd4b0005","fd4b0007"].map(p => p + "-cce1-4033-93ce-002d5875f58a");
 const NOTIFY_NAMES = {fd4b0003:"CMD_FROM_STRAP",fd4b0004:"EVENTS",fd4b0005:"DATA",fd4b0007:"DEBUG"};
-const ZONE_COLORS = ["#4b5563","#4fa3ff","#3ddc84","#f5c542","#ff8c42","#ff5a5f"];
+const ZONE_COLORS = ["#5b6470","#4A90E2","#46B45A","#F2C53D","#EE8B3C","#E5483B"];
 const ZONE_NAMES = ["Rest","Zone 1","Zone 2","Zone 3","Zone 4","Zone 5"];
 
 // ---------- storage ----------
@@ -269,9 +321,9 @@ const loadScore = t => 21 * (1 - Math.exp(-t / 160));
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active", x===b));
   document.querySelectorAll("section.tab").forEach(s=>s.classList.toggle("active", s.id==="tab-"+b.dataset.tab));
-  if (b.dataset.tab === "today") renderToday();
-  if (b.dataset.tab === "history") renderHistory();
-  if (b.dataset.tab === "live") drawHR();
+  if (b.dataset.tab === "today"){ renderToday(); drawHR(); }
+  if (b.dataset.tab === "trends") renderTrends();
+  scrollTo(0, 0);
 });
 
 // ---------- bluetooth ----------
@@ -298,7 +350,7 @@ async function connect(){
   await hrChar.startNotifications();
   try {
     const b = await (await server.getPrimaryService("battery_service")).getCharacteristic("battery_level");
-    const show = v => $("batt").textContent = v.getUint8(0) + "%";
+    const show = v => { battPct = v.getUint8(0); $("batt").textContent = battPct + "%"; drawBattRing(battPct); };
     show(await b.readValue());
     b.addEventListener("characteristicvaluechanged", e => show(e.target.value));
     try { await b.startNotifications(); } catch {}
@@ -319,7 +371,7 @@ async function onDisconnected(){
   $("btnDisconnect").disabled = true; $("btnConnect").disabled = false;
   $("btnWorkout").disabled = true; $("btnMorning").disabled = true; $("btnLab").disabled = true;
 }
-function setPill(t, on){ const p = $("connPill"); p.textContent = t; p.classList.toggle("on", !!on); }
+function setPill(t, on){ $("connPill").textContent = t; $("heartBtn").classList.toggle("on", !!on); $("liveTag").textContent = on ? "Live" : "Offline"; }
 
 // Standard Heart Rate Measurement (0x2A37) parser
 function onHR(v){
@@ -340,7 +392,7 @@ function onHR(v){
   $("hrZoneLabel").textContent = `${ZONE_NAMES[z]} · ${Math.round(hr/maxHR()*100)}% of max`;
   $("hrZoneLabel").style.color = ZONE_COLORS[z];
   if (rrs.length) $("rr").textContent = rrs[rrs.length-1];
-  $("rrNote").textContent = rrBuf.length ? "" : "No RR intervals received yet. HRV needs them; stay still with a snug strap.";
+  $("rrNote").textContent = rrBuf.length ? "RR interval" : "No RR yet, keep still";
   const r = rmssd(rrBuf.filter(x => x.t > now - 60000).map(x => x.rr));
   $("hrv").textContent = r ? Math.round(r) : "--";
 
@@ -414,7 +466,7 @@ function lineChart(c, pts, {color="#3ddc84", min, max, label=v=>Math.round(v), x
   let y0 = min ?? Math.min(...ys), y1 = max ?? Math.max(...ys); if (y1 === y0){ y0 -= 1; y1 += 1; }
   const pad = {l:34, r:8, t:8, b:xLabel?18:8};
   const X = x => pad.l + (x-x0)/(x1-x0||1)*(w-pad.l-pad.r), Y = y => h-pad.b - (y-y0)/(y1-y0)*(h-pad.t-pad.b);
-  g.strokeStyle="#232a32"; g.fillStyle="#8a96a3"; g.font="11px sans-serif"; g.lineWidth=1;
+  g.strokeStyle="rgba(255,255,255,.07)"; g.fillStyle="#8A94A4"; g.font="11px sans-serif"; g.lineWidth=1;
   for (let i=0;i<=3;i++){ const v = y0 + (y1-y0)*i/3, y = Y(v); g.beginPath(); g.moveTo(pad.l,y); g.lineTo(w-pad.r,y); g.stroke(); g.fillText(label(v), 2, y+4); }
   if (xLabel){ g.fillText(xLabel(x0), pad.l, h-4); const t = xLabel(x1); g.fillText(t, w-pad.r-g.measureText(t).width, h-4); }
   g.strokeStyle=color; g.lineWidth=2; g.lineJoin="round"; g.beginPath();
@@ -422,7 +474,7 @@ function lineChart(c, pts, {color="#3ddc84", min, max, label=v=>Math.round(v), x
   if (pts.length < 60) { g.fillStyle=color; pts.forEach(p=>{ g.beginPath(); g.arc(X(p[0]),Y(p[1]),2.5,0,7); g.fill(); }); }
 }
 function drawHR(){
-  if (!$("tab-live").classList.contains("active")) return;
+  if (!$("tab-today").classList.contains("active")) return;
   const now = Date.now();
   const pts = hrBuf.filter(p=>p.t > now-5*60*1000).map(p=>[p.t, p.hr]);
   lineChart($("hrChart"), pts, {color: ZONE_COLORS[zoneOf(pts.at(-1)?.[1]||0)] , xLabel: t => fmtTime(t)});
@@ -445,34 +497,6 @@ function recovery(){
   const z = (Math.log(today.rmssd)-mu)/sd - 0.5*(today.rhr-rmu)/rsd;
   return {today, score: Math.round(Math.max(1, Math.min(99, 50 + 22*z)))};
 }
-function drawRing(score){
-  const c = $("ring"), g = c.getContext("2d"); g.clearRect(0,0,300,300);
-  const col = score == null ? "#4b5563" : score >= 67 ? "#3ddc84" : score >= 34 ? "#f5c542" : "#ff5a5f";
-  g.lineWidth = 22; g.lineCap = "round";
-  g.strokeStyle = "#1b2027"; g.beginPath(); g.arc(150,150,120,0,Math.PI*2); g.stroke();
-  if (score != null){ g.strokeStyle = col; g.beginPath(); g.arc(150,150,120,-Math.PI/2,-Math.PI/2+Math.PI*2*score/100); g.stroke(); }
-  g.fillStyle = "#e8ecf0"; g.font = "bold 64px -apple-system,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText(score == null ? "--" : score + "%", 150, 150);
-}
-function renderToday(){
-  const r = recovery();
-  drawRing(r?.score ?? null);
-  $("recNote").textContent = !r ? "Do a morning check to get your first reading."
-    : r.building != null ? `Building your baseline: ${r.building}/4 mornings. Score appears after 5 checks.`
-    : `Based on your last ${Math.min(30, sessions.filter(s=>s.type==="morning"&&s.rmssd).length-1)} mornings.`;
-  $("tHrv").textContent = r?.today.rmssd ?? "--";
-  $("tRhr").textContent = r?.today.rhr ?? "--";
-  const d0 = new Date(); d0.setHours(0,0,0,0);
-  const tr = sessions.filter(s=>s.start >= d0.getTime()).reduce((a,s)=>a+(s.trimp||0),0);
-  $("tStrain").textContent = loadScore(tr).toFixed(1);
-  lineChart($("hrvTrend"), sessions.filter(s=>s.type==="morning"&&s.rmssd).slice(-60).map(s=>[s.start, s.rmssd]), {color:"#4fa3ff", xLabel: fmtDate});
-  const L = $("sessionList");
-  L.innerHTML = "<h2>Sessions</h2>" + (sessions.length ? sessions.slice(-30).reverse().map(s => `
-    <div class="item"><div><b>${s.type === "morning" ? "Morning check" : "Workout"}</b><div class="muted">${fmtDate(s.start)} · ${fmtTime(s.start)} · ${fmtDur((s.end-s.start)/1000)}</div></div>
-    <div style="text-align:right">${s.type==="morning" ? `HRV ${s.rmssd ?? "–"} · RHR ${s.rhr}` : `Load ${s.strain}`}<div class="muted">avg ${s.avg} · max ${s.max}</div></div></div>`).join("")
-    : '<p class="muted">No sessions yet.</p>');
-}
-
 // ---------- WHOOP CSV import ----------
 function parseCSV(text){
   const rows = []; let row = [], cell = "", q = false;
@@ -529,13 +553,13 @@ function renderHistory(){
   const C = history.cycles || [];
   const avg = (k, n) => { const v = C.slice(-n).map(x=>x[k]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; };
   const f = (v, d=0) => v == null ? "--" : v.toFixed(d);
-  box.insertAdjacentHTML("beforeend", `<div class="card"><h2>Averages, last 30 days vs. all time</h2><div class="row">
-    <div class="stat"><div class="v">${f(avg("rec",30))}%</div><div class="l">Recovery (all: ${f(avg("rec",1e9))}%)</div></div>
-    <div class="stat"><div class="v">${f(avg("hrv",30))}</div><div class="l">HRV ms (all: ${f(avg("hrv",1e9))})</div></div>
-    <div class="stat"><div class="v">${f(avg("rhr",30))}</div><div class="l">RHR (all: ${f(avg("rhr",1e9))})</div></div>
-    <div class="stat"><div class="v">${f(avg("strain",30),1)}</div><div class="l">Day strain</div></div>
-    <div class="stat"><div class="v">${f(avg("asleep",30)/60,1)}h</div><div class="l">Sleep</div></div>
-    <div class="stat"><div class="v">${f(avg("sleep",30))}%</div><div class="l">Sleep perf.</div></div></div></div>`);
+  box.insertAdjacentHTML("beforeend", `<div class="card"><h2>Last 30 days</h2><p class="muted" style="margin:0 0 8px">all-time average in brackets</p><div class="stats" style="flex-wrap:wrap;gap:14px">
+    <div class="stat" style="min-width:28%"><div class="v">${f(avg("rec",30))}%</div><div class="l">Recovery (all: ${f(avg("rec",1e9))}%)</div></div>
+    <div class="stat" style="min-width:28%"><div class="v">${f(avg("hrv",30))}</div><div class="l">HRV ms (all: ${f(avg("hrv",1e9))})</div></div>
+    <div class="stat" style="min-width:28%"><div class="v">${f(avg("rhr",30))}</div><div class="l">RHR (all: ${f(avg("rhr",1e9))})</div></div>
+    <div class="stat" style="min-width:28%"><div class="v">${f(avg("strain",30),1)}</div><div class="l">Day strain</div></div>
+    <div class="stat" style="min-width:28%"><div class="v">${f(avg("asleep",30)/60,1)}h</div><div class="l">Sleep</div></div>
+    <div class="stat" style="min-width:28%"><div class="v">${f(avg("sleep",30))}%</div><div class="l">Sleep perf.</div></div></div></div>`);
   const charts = [["rec","Recovery %","#3ddc84"],["hrv","HRV (ms)","#4fa3ff"],["rhr","Resting HR","#ff5a5f"],["strain","Day strain","#f5c542"],["asleep","Sleep (hours)","#a78bfa", v=>v/60],["temp","Skin temp °C","#ff8c42"],["spo2","Blood oxygen %","#2dd4bf"],["resp","Respiratory rate","#94a3b8"]];
   for (const [k, title, color, tf] of charts){
     const raw = C.filter(x=>x[k]!=null).map(x=>[x.t, tf ? tf(x[k]) : x[k]]);
@@ -543,7 +567,7 @@ function renderHistory(){
     // 7-day rolling mean for readability
     const pts = raw.map((p,i)=>{ const w = raw.slice(Math.max(0,i-6), i+1); return [p[0], w.reduce((a,b)=>a+b[1],0)/w.length]; });
     const id = "h_"+k;
-    box.insertAdjacentHTML("beforeend", `<div class="card"><h2>${title} <span class="muted">(7-day avg)</span></h2><canvas id="${id}"></canvas></div>`);
+    box.insertAdjacentHTML("beforeend", `<div class="card"><h2>${title} <span class="muted">(7-day avg)</span></h2><canvas class="chart" id="${id}"></canvas></div>`);
     lineChart($(id), pts, {color, xLabel: t => new Date(t).toLocaleDateString(undefined,{month:"short",year:"2-digit"}), label: v => Math.abs(v) < 10 ? v.toFixed(1) : Math.round(v)});
   }
 }
@@ -679,13 +703,117 @@ $("btnDownload").onclick = () => download("whoop-lab-log.json", labText());
 $("btnClear").onclick = () => { if (confirm("Clear the lab log?")){ labLog = []; store.set("lablog", labLog); renderLab(); } };
 renderLab();
 
+// ---------- Liquid Metal visuals ----------
+// Recovery palette (dark-mode tokens): depleted red → peak green
+const REC_STOPS = [[0,"#E0463C"],[30,"#E8743C"],[55,"#F9DF4A"],[78,"#8FD86A"],[100,"#03E095"]];
+function mix(a, b, t){ const p = s => [1,3,5].map(i => parseInt(s.slice(i,i+2),16)); const A = p(a), B = p(b);
+  return "#" + A.map((x,i)=>Math.round(x+(B[i]-x)*t).toString(16).padStart(2,"0")).join(""); }
+function recColor(s){ for (let i=1;i<REC_STOPS.length;i++){ const [x1,c1]=REC_STOPS[i-1],[x2,c2]=REC_STOPS[i]; if (s<=x2) return mix(c1,c2,(s-x1)/(x2-x1)); } return REC_STOPS.at(-1)[1]; }
+
+// Time-of-day sky behind every screen
+function paintSky(){
+  const h = new Date().getHours() + new Date().getMinutes()/60;
+  const skies = [ // [hour, top, middle]
+    [0,"#141a3a","#2a1f45"],[5,"#2b2f6b","#7a4f86"],[7,"#4a6fb8","#d0889a"],[10,"#3d78c9","#88a8d8"],
+    [16,"#3c5fb0","#a07cb8"],[19,"#3f4a9a","#9a5c8c"],[21,"#1d2352","#43305e"],[24,"#141a3a","#2a1f45"]];
+  let i = skies.findIndex(s => s[0] > h); const a = skies[i-1], b = skies[i], t = (h-a[0])/(b[0]-a[0]);
+  $("sky").style.background = `linear-gradient(180deg, ${mix(a[1],b[1],t)} 0%, ${mix(a[2],b[2],t)} 55%, #0E1116 100%)`;
+}
+paintSky(); setInterval(paintSky, 5*60*1000);
+$("todayDate").textContent = new Date().toLocaleDateString(undefined,{weekday:"long", day:"numeric", month:"long"});
+
+// A vessel: glass sphere filled with sloshing liquid + drifting metal flakes
+const vessels = {};
+function vessel(id, size){
+  if (vessels[id]) return vessels[id];
+  const flakes = Array.from({length: size > 100 ? 14 : 4}, () => ({x: Math.random(), y: Math.random(), s: Math.random()*1.6+.6, v: Math.random()*.0006+.0002}));
+  return vessels[id] = {id, level: 0, target: 0, color: "#4A90E2", text: "--", splash: 0, flakes, phase: Math.random()*6};
+}
+function setVessel(id, frac, color, text){
+  const v = vessel(id, $(id).width); v.target = Math.max(0, Math.min(1, frac)); v.color = color; v.text = text;
+}
+function drawVessel(v, now){
+  const c = $(v.id); if (!c) return; const g = c.getContext("2d"), W = c.width, R = W/2 - W*0.035, cx = W/2, cy = W/2;
+  v.level += (v.target - v.level) * 0.04; v.splash *= 0.96;
+  g.clearRect(0,0,W,W);
+  g.save(); g.beginPath(); g.arc(cx,cy,R,0,7); g.clip();
+  g.fillStyle = "#07090c"; g.fillRect(0,0,W,W);                             // empty glass
+  const surf = cy + R - v.level * 2 * R, amp = W*0.012 + v.splash*W*0.05, t = now/900 + v.phase;
+  g.beginPath(); g.moveTo(0, W);
+  for (let x = 0; x <= W; x += 4) g.lineTo(x, surf + Math.sin(x/W*6.3 + t)*amp + Math.sin(x/W*11 - t*1.3)*amp*0.4);
+  g.lineTo(W, W); g.closePath();
+  const grad = g.createLinearGradient(0, surf, 0, W); grad.addColorStop(0, mix(v.color,"#ffffff",0.12)); grad.addColorStop(1, mix(v.color,"#000000",0.35));
+  g.fillStyle = grad; g.fill();
+  g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = W*0.008; g.stroke();  // meniscus
+  for (const f of v.flakes){                                                  // metal flake suspended in the liquid
+    f.y -= f.v; if (f.y < 0) f.y = 1;
+    const fy = cy + R - f.y * 2 * R * v.level, fx = cx - R + f.x * 2 * R;
+    if (fy > surf + 4){ g.fillStyle = `rgba(255,255,255,${0.25 + 0.4*Math.abs(Math.sin(t*2+f.x*9))})`; g.fillRect(fx, fy, f.s*W/128, f.s*W/128); }
+  }
+  const hl = g.createRadialGradient(cx-R*.35, cy-R*.55, 2, cx-R*.35, cy-R*.55, R*.6);    // glass highlight
+  hl.addColorStop(0,"rgba(255,255,255,.10)"); hl.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle = hl; g.fillRect(0,0,W,W);
+  g.restore();
+  g.beginPath(); g.arc(cx,cy,R,0,7); g.lineWidth = W*0.012; g.strokeStyle = mix(v.color,"#0E1116",0.55); g.stroke();
+  if (W > 100){ g.fillStyle = "#F4F6F8"; g.font = `800 ${W*0.27}px -apple-system,BlinkMacSystemFont,sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.shadowColor = "rgba(0,0,0,.45)"; g.shadowBlur = W*0.03; g.fillText(v.text, cx, cy+W*0.01); g.shadowBlur = 0; }
+}
+function animate(now){
+  if ($("tab-today").classList.contains("active")) Object.values(vessels).forEach(v => drawVessel(v, now));
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+document.querySelectorAll(".vessel").forEach(el => el.onclick = () => { const v = vessels[el.querySelector("canvas").id]; if (v) v.splash = 1; });
+
+function drawBattRing(pct){
+  const c = $("battRing"), g = c.getContext("2d"); g.clearRect(0,0,92,92);
+  g.lineWidth = 7; g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.12)"; g.beginPath(); g.arc(46,46,38,0,7); g.stroke();
+  if (pct != null){ g.strokeStyle = pct > 20 ? "#03E095" : "#E5483B"; g.beginPath(); g.arc(46,46,38,-Math.PI/2,-Math.PI/2+Math.PI*2*pct/100); g.stroke(); }
+  g.fillStyle = "#F4F6F8"; g.font = "700 26px -apple-system,sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(pct ?? "–", 46, 48);
+}
+drawBattRing(null);
+$("heartBtn").onclick = () => (server && device?.gatt.connected) ? null : $("btnConnect").click();
+document.querySelectorAll(".vessel").forEach(el => el.ondblclick = () => document.querySelector('nav button[data-tab="trends"]').click());
+
+function renderToday(){
+  const r = recovery();
+  const score = r?.score ?? null;
+  setVessel("vRec", score == null ? 0.04 : score/100, score == null ? "#5b6470" : recColor(score), score == null ? "--" : String(score));
+  $("vRecChip").textContent = score == null ? (r ? `${r.building}/4` : "START") : "MINE";
+  $("recNote").textContent = !r ? "Do a morning check to get your first recovery."
+    : r.building != null ? `Building your baseline: ${r.building}/4 mornings.`
+    : `Recovery vs. your last ${Math.min(30, sessions.filter(s=>s.type==="morning"&&s.rmssd).length-1)} mornings.`;
+  const d0 = new Date(); d0.setHours(0,0,0,0);
+  const tr = sessions.filter(s=>s.start >= d0.getTime()).reduce((a,s)=>a+(s.trimp||0),0) + (session?.trimp || 0);
+  const load = loadScore(tr);
+  setVessel("vLoad", load/21, "#4A90E2", load.toFixed(1));
+  const mh = sessions.filter(s=>s.type==="morning" && s.rmssd);
+  const lastHrv = mh.at(-1)?.rmssd, base = mh.slice(-31,-1).map(s=>s.rmssd), bmean = base.length ? base.reduce((a,b)=>a+b,0)/base.length : null;
+  setVessel("vHrv", lastHrv ? Math.min(1, lastHrv / ((bmean || lastHrv) * 1.6)) : 0.04, "#8E6FD6", lastHrv ? String(lastHrv) : "--");
+  $("tHrv").textContent = lastHrv ?? "--";
+  $("tRhr").textContent = r?.today.rhr ?? "--";
+  $("tStrain").textContent = load.toFixed(1);
+  // small list-card vessels
+  setVessel("iRhr", 0.55, "#E8743C", ""); setVessel("iHrv", 0.6, "#4A90E2", ""); setVessel("iMhrv", 0.5, "#8E6FD6", "");
+  setVessel("iLoad", Math.max(.15, load/21), "#2F6FCB", ""); setVessel("iBatt", (battPct ?? 50)/100, "#03E095", ""); setVessel("iRr", 0.45, "#FF6B81", "");
+}
+function renderTrends(){
+  lineChart($("hrvTrend"), sessions.filter(s=>s.type==="morning"&&s.rmssd).slice(-60).map(s=>[s.start, s.rmssd]), {color:"#8E6FD6", xLabel: fmtDate});
+  $("sessionList").innerHTML = sessions.length ? sessions.slice(-30).reverse().map(s => `
+    <div class="item"><div><b>${s.type === "morning" ? "Morning check" : "Workout"}</b><div class="muted">${fmtDate(s.start)} · ${fmtTime(s.start)} · ${fmtDur((s.end-s.start)/1000)}</div></div>
+    <div style="text-align:right">${s.type==="morning" ? `HRV ${s.rmssd ?? "–"} · RHR ${s.rhr}` : `Load ${s.strain}`}<div class="muted">avg ${s.avg} · max ${s.max}</div></div></div>`).join("")
+    : '<p class="muted" style="margin:0">No sessions yet.</p>';
+  renderHistory();
+}
+let battPct = null;
+setInterval(() => { if ($("tab-today").classList.contains("active")) renderToday(); }, 5000);
+
 // ---------- settings ----------
 function loadSettings(){ $("setAge").value = settings.age; $("setMax").value = settings.max; $("setRest").value = settings.rest; $("setSex").value = settings.sex; }
 $("btnSave").onclick = () => { settings = {age:$("setAge").value, max:$("setMax").value, rest:$("setRest").value, sex:$("setSex").value}; store.set("settings", settings); alert("Saved. Max HR: " + maxHR()); };
 function download(name, text){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download = name; a.click(); }
 $("btnExport").onclick = () => download("mystrap-data.json", JSON.stringify({settings, sessions, history}));
 $("btnWipe").onclick = () => { if (confirm("Delete all sessions, imported history and logs?")){ ["sessions","history","lablog"].forEach(k=>localStorage.removeItem("ms_"+k)); location.reload(); } };
-loadSettings(); drawHR(); updateSessionButtons();
+loadSettings(); drawHR(); updateSessionButtons(); renderToday();
 </script>
 </body>
 </html>

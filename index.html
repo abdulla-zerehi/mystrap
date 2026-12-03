@@ -200,6 +200,9 @@
       <button id="btnDownload">Download</button>
       <button class="danger" id="btnClear">Clear</button>
     </div>
+    <div class="btns" style="margin-top:10px">
+      <button id="btnSample">Copy health-record sample</button>
+    </div>
   </div>
   <div class="sect"><h3>Safe questions</h3><span>read-only</span></div>
   <div class="card">
@@ -890,6 +893,22 @@ $("btnSync").onclick = async () => {
   $("syncStatus").textContent += ` — ${reason}.`;
   labLog.push({t: Date.now(), ch: "APP", hex: "", a: "sync finished (" + reason + "): " + $("syncStatus").textContent}); renderLab();
   sync = null; $("btnSync").textContent = "Sync history";
+};
+
+// Sample of synced HISTORICAL (0x2F) records for decoding: an even spread plus a consecutive run
+$("btnSample").onclick = async () => {
+  let chunks = [];
+  try { chunks = await dbAll(); } catch (e) { alert("Couldn't read synced data: " + e.message); return; }
+  const recs = [];
+  for (const c of chunks) for (const h of c.frames) if (h.slice(16, 18) === "2f") recs.push(h);   // inner[0] is byte 8
+  if (!recs.length){ alert("No health records synced yet. Run Sync history first."); return; }
+  const lengths = {}; recs.forEach(h => lengths[h.length/2] = (lengths[h.length/2] || 0) + 1);
+  const step = Math.max(1, Math.floor(recs.length / 40));
+  const spread = recs.filter((_, i) => i % step === 0).slice(0, 40);
+  const mid = Math.floor(recs.length / 2), run = recs.slice(mid, mid + 20);
+  const text = JSON.stringify({total: recs.length, chunks: chunks.length, lengths, spread, run});
+  try { await navigator.clipboard.writeText(text); alert(`Copied ${spread.length + run.length} sample records (${Math.round(text.length/1024)} KB). Paste it to Claude.`); }
+  catch { prompt("Copy this:", text); }
 };
 
 // ---------- settings ----------

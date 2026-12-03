@@ -142,6 +142,7 @@
   <div class="row"><canvas id="iMhrv" width="88" height="88"></canvas><div class="t"><b>MORNING HRV</b><span>Recovery input</span></div><div class="v"><span id="tHrv">--</span> <small>ms</small></div><span class="chev">›</span></div>
   <div class="row"><canvas id="iLoad" width="88" height="88"></canvas><div class="t"><b>LOAD</b><span>Today, 0–21</span></div><div class="v" id="tStrain">--</div><span class="chev">›</span></div>
   <div class="row"><canvas id="iBatt" width="88" height="88"></canvas><div class="t"><b>BATTERY</b><span>Strap</span></div><div class="v" id="batt">--</div><span class="chev">›</span></div>
+  <div class="row"><canvas id="iSleep" width="88" height="88"></canvas><div class="t"><b>SLEEP</b><span id="sleepSub">Sync after a night</span></div><div class="v" id="tSleep">--</div><span class="chev">›</span></div>
   <div class="row"><canvas id="iRr" width="88" height="88"></canvas><div class="t"><b>LAST BEAT</b><span id="rrNote">RR interval</span></div><div class="v"><span id="rr">--</span> <small>ms</small></div><span class="chev">›</span></div>
 
   <div class="sect"><h3>Session</h3><span id="sessionTag"></span></div>
@@ -176,6 +177,10 @@
   <div class="top"><div><h1>Trends</h1><div class="sub">Your history, on this device</div></div></div>
   <div class="sect"><h3>Morning HRV</h3></div>
   <div class="card"><canvas class="chart" id="hrvTrend"></canvas></div>
+  <div class="sect"><h3>Heart rate</h3><span>from strap memory</span></div>
+  <div class="card"><canvas class="chart" id="hrDay"></canvas><p class="muted" id="hrDayNote" style="margin:8px 0 0"></p></div>
+  <div class="sect"><h3>Skin temperature</h3><span>experimental</span></div>
+  <div class="card"><canvas class="chart" id="tempDay"></canvas></div>
   <div class="sect"><h3>Sessions</h3></div>
   <div class="card list" id="sessionList"></div>
   <div class="sect"><h3>WHOOP history</h3></div>
@@ -278,7 +283,7 @@ let history = store.get("history", null);   // imported WHOOP rows
 
 const maxHR = () => Number(settings.max) || Math.round(208 - 0.7 * Number(settings.age || 30));
 function baselineRHR(){
-  const m = sessions.filter(s => s.type === "morning" && s.rhr).slice(-7);
+  const m = recInputs().filter(s => s.rhr).slice(-7);
   return m.length ? m.reduce((a,s)=>a+s.rhr,0)/m.length : Number(settings.rest || 60);
 }
 
@@ -303,12 +308,17 @@ function zoneOf(hr){
 }
 
 // Clean RR series: drop physiologically implausible beats and >20% jumps (ectopic/artifact)
+// Each beat is compared with the median of the last 5 accepted beats (seeded with the series median),
+// so one bad beat at the start can't make every following beat look like an outlier.
 function cleanRR(rrs){
-  const out = [];
-  for (const r of rrs){
-    if (r < 300 || r > 2000) continue;
-    if (out.length && Math.abs(r - out[out.length-1]) / out[out.length-1] > 0.2) continue;
-    out.push(r);
+  const valid = rrs.filter(r => r >= 300 && r <= 2000);
+  if (!valid.length) return [];
+  const med = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+  const out = [], ref = [med(valid)];
+  for (const r of valid){
+    const m = med(ref);
+    if (Math.abs(r - m) / m > 0.2) continue;
+    out.push(r); ref.push(r); if (ref.length > 5) ref.shift();
   }
   return out;
 }
@@ -495,8 +505,13 @@ function drawHR(){
 addEventListener("resize", drawHR);
 
 // ---------- recovery ----------
+// Sleep-derived readings (from strap history) are preferred; morning checks are the fallback. Never mixed: different scales.
+function recInputs(){
+  const sl = sessions.filter(s => s.type === "sleep" && s.rmssd && s.rhr);
+  return sl.length ? sl : sessions.filter(s => s.type === "morning" && s.rmssd);
+}
 function recovery(){
-  const m = sessions.filter(s=>s.type==="morning" && s.rmssd);
+  const m = recInputs();
   if (!m.length) return null;
   const today = m.at(-1), base = m.slice(-31, -1);
   if (base.length < 4) return {today, building: base.length};
@@ -795,10 +810,17 @@ function renderToday(){
     : r.building != null ? `Building your baseline: ${r.building}/4 mornings.`
     : `Recovery vs. your last ${Math.min(30, sessions.filter(s=>s.type==="morning"&&s.rmssd).length-1)} mornings.`;
   const d0 = new Date(); d0.setHours(0,0,0,0);
-  const tr = sessions.filter(s=>s.start >= d0.getTime()).reduce((a,s)=>a+(s.trimp||0),0) + (session?.trimp || 0);
+  const sessTr = sessions.filter(s=>s.start >= d0.getTime()).reduce((a,s)=>a+(s.trimp||0),0) + (session?.trimp || 0);
+  const dayMins = health.minutes.filter(m => m.t*1000 >= d0.getTime() && m.worn && m.hr);
+  const strapTr = dayMins.reduce((a, m) => a + trimp(m.hr, 60), 0);
+  const tr = Math.max(sessTr, strapTr);
+  const ls = health.sleeps.at(-1);
+  $("tSleep").textContent = ls ? `${Math.floor(ls.asleep/60)}h ${ls.asleep%60}m` : "--";
+  $("sleepSub").textContent = ls ? `${fmtTime(ls.start*1000)} – ${fmtTime(ls.end*1000)}` + (ls.rmssd ? ` · HRV ${ls.rmssd}` : "") : "Sync after a night";
+  setVessel("iSleep", ls ? Math.min(1, ls.asleep / 480) : 0.05, "#A7A4F4", "");
   const load = loadScore(tr);
   setVessel("vLoad", load/21, "#4A90E2", load.toFixed(1));
-  const mh = sessions.filter(s=>s.type==="morning" && s.rmssd);
+  const mh = recInputs();
   const lastHrv = mh.at(-1)?.rmssd, base = mh.slice(-31,-1).map(s=>s.rmssd), bmean = base.length ? base.reduce((a,b)=>a+b,0)/base.length : null;
   setVessel("vHrv", lastHrv ? Math.min(1, lastHrv / ((bmean || lastHrv) * 1.6)) : 0.04, "#8E6FD6", lastHrv ? String(lastHrv) : "--");
   $("tHrv").textContent = lastHrv ?? "--";
@@ -809,10 +831,14 @@ function renderToday(){
   setVessel("iLoad", Math.max(.15, load/21), "#2F6FCB", ""); setVessel("iBatt", (battPct ?? 50)/100, "#03E095", ""); setVessel("iRr", 0.45, "#FF6B81", "");
 }
 function renderTrends(){
+  const recent = health.minutes.filter(m => m.hr && m.t*1000 > Date.now() - 36*3600e3);
+  lineChart($("hrDay"), recent.map(m => [m.t*1000, m.hr]), {color: "#FF6B81", xLabel: fmtTime});
+  $("hrDayNote").textContent = health.minutes.length ? `${health.minutes.length} minutes of strap data · ${health.sleeps.length} sleep${health.sleeps.length === 1 ? "" : "s"} detected` : "Run Sync history to fill this in.";
+  lineChart($("tempDay"), recent.filter(m => m.temp).map(m => [m.t*1000, m.temp]), {color: "#EE8B3C", xLabel: fmtTime, label: v => v.toFixed(1)});
   lineChart($("hrvTrend"), sessions.filter(s=>s.type==="morning"&&s.rmssd).slice(-60).map(s=>[s.start, s.rmssd]), {color:"#8E6FD6", xLabel: fmtDate});
   $("sessionList").innerHTML = sessions.length ? sessions.slice(-30).reverse().map(s => `
-    <div class="item"><div><b>${s.type === "morning" ? "Morning check" : "Workout"}</b><div class="muted">${fmtDate(s.start)} · ${fmtTime(s.start)} · ${fmtDur((s.end-s.start)/1000)}</div></div>
-    <div style="text-align:right">${s.type==="morning" ? `HRV ${s.rmssd ?? "–"} · RHR ${s.rhr}` : `Load ${s.strain}`}<div class="muted">avg ${s.avg} · max ${s.max}</div></div></div>`).join("")
+    <div class="item"><div><b>${({morning:"Morning check", workout:"Workout", sleep:"Sleep"})[s.type]}</b><div class="muted">${fmtDate(s.start)} · ${fmtTime(s.start)} · ${fmtDur((s.end-s.start)/1000)}</div></div>
+    <div style="text-align:right">${s.type==="workout" ? `Load ${s.strain}` : `HRV ${s.rmssd ?? "–"} · RHR ${s.rhr}`}<div class="muted">avg ${s.avg} · max ${s.max}</div></div></div>`).join("")
     : '<p class="muted" style="margin:0">No sessions yet.</p>';
   renderHistory();
 }
@@ -893,6 +919,7 @@ $("btnSync").onclick = async () => {
   $("syncStatus").textContent += ` — ${reason}.`;
   labLog.push({t: Date.now(), ch: "APP", hex: "", a: "sync finished (" + reason + "): " + $("syncStatus").textContent}); renderLab();
   sync = null; $("btnSync").textContent = "Sync history";
+  await analyzeHealth();
 };
 
 // Sample of synced HISTORICAL (0x2F) records for decoding: an even spread plus a consecutive run
@@ -911,13 +938,89 @@ $("btnSample").onclick = async () => {
   catch { prompt("Copy this:", text); }
 };
 
+// ---------- HEALTH ENGINE: decode synced 0x2F records → minutes → sleep → recovery ----------
+// Record layout (WHOOP 5.0, 124-byte frame, verified on the user's data 2026-12-03; offsets are into the inner packet):
+//   [3..6] record id u32 · [7..10] unix time u32 · [14] HR bpm · [15] RR count · [16..] RR ms u16 (≤4)
+//   [32] signal quality 0–255 · [33] motion magnitude f32 (~0.01 still, 7–11 walking) · [37..48] gravity x,y,z f32 (≈1 g)
+//   [61] skin temperature u16 in 0.1 °C (experimental)
+function decodeRec(h){
+  if (h.length !== 248 || h.slice(16, 18) !== "2f") return null;
+  const f = new Uint8Array(124); for (let i = 0; i < 124; i++) f[i] = parseInt(h.substr(i*2, 2), 16);
+  const b = f.subarray(8, 120), dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const n = Math.min(4, b[15]), rr = [];
+  for (let k = 0; k < n; k++) rr.push(dv.getUint16(16 + 2*k, true));
+  return {ts: dv.getUint32(7, true), hr: b[14], rr, q: b[32], m: dv.getFloat32(33, true), temp: dv.getUint16(61, true) / 10};
+}
+let health = {minutes: [], sleeps: []};
+async function analyzeHealth(){
+  let chunks = []; try { chunks = await dbAll(); } catch { return; }
+  const byMin = new Map(), seen = new Set();
+  for (const c of chunks) for (const h of c.frames){
+    const r = decodeRec(h); if (!r || seen.has(r.ts)) continue; seen.add(r.ts);
+    const t = Math.floor(r.ts / 60) * 60;
+    let m = byMin.get(t); if (!m){ m = {t, hr: [], rr: [], mo: [], temp: []}; byMin.set(t, m); }
+    if (r.hr > 25 && r.hr < 230) m.hr.push(r.hr);
+    m.rr.push(...r.rr); if (isFinite(r.m)) m.mo.push(r.m); if (r.temp > 20 && r.temp < 42) m.temp.push(r.temp);
+  }
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+  health.minutes = [...byMin.values()].sort((a, b) => a.t - b.t).map(m => ({
+    t: m.t, hr: avg(m.hr), hrMin: m.hr.length ? Math.min(...m.hr) : null, rmssd: rmssd(m.rr), rrs: m.rr,
+    motion: avg(m.mo), temp: avg(m.temp), worn: m.hr.length >= 20
+  }));
+  health.sleeps = detectSleeps(health.minutes);
+  // turn each finished sleep into a recovery input (replaces morning checks once available)
+  for (const s of health.sleeps){
+    if (sessions.some(x => x.type === "sleep" && Math.abs(x.start - s.start*1000) < 3600e3)) continue;
+    sessions.push({type: "sleep", start: s.start*1000, end: s.end*1000, avg: s.avgHr, max: s.maxHr, rhr: s.rhr, rmssd: s.rmssd, temp: s.temp, mins: s.asleep, strain: 0, trimp: 0, hr: []});
+  }
+  sessions.sort((a, b) => a.start - b.start); store.set("sessions", sessions);
+  renderToday();
+}
+// Sleep = long still period with lowered heart rate. A minute is "still" if mean motion < 0.1 and the strap is worn.
+// Blocks of ≥60 min (short wakes ≤20 min bridged) count as sleep; the first and last 5 min are trimmed as sleep latency.
+function detectSleeps(mins){
+  const out = []; let cur = null, gap = 0;
+  const still = m => m.worn && m.motion != null && m.motion < 0.1;
+  for (let i = 0; i < mins.length; i++){
+    const m = mins[i], prevT = i ? mins[i-1].t : m.t;
+    if (cur && m.t - prevT > 20*60){ close(); }
+    if (still(m)){ if (!cur) cur = {startI: i}; cur.endI = i; gap = 0; }
+    else if (cur && ++gap > 20) close();
+  }
+  close();
+  function close(){
+    if (cur){
+      const s = mins.slice(cur.startI, cur.endI + 1);
+      if (s.length && s.at(-1).t - s[0].t >= 60*60) out.push(summarizeSleep(s));
+    }
+    cur = null; gap = 0;
+  }
+  return out;
+}
+function summarizeSleep(s){
+  const core = s.length > 20 ? s.slice(5, -5) : s;
+  const hrs = core.map(m => m.hr).filter(Boolean).sort((a, b) => a - b);
+  const asleep = core.filter(m => m.motion != null && m.motion < 0.1).length;
+  // HRV: RMSSD over the last third of the night's beats (like WHOOP's late-night window), from clean RR series
+  const lastThird = core.slice(Math.floor(core.length * 2/3)).flatMap(m => m.rrs);
+  const temps = core.map(m => m.temp).filter(Boolean);
+  return {
+    start: s[0].t, end: s.at(-1).t + 60, asleep,
+    rhr: hrs.length ? Math.round(hrs[Math.floor(hrs.length * 0.1)]) : null,
+    avgHr: hrs.length ? Math.round(hrs.reduce((a, b) => a + b, 0) / hrs.length) : null,
+    maxHr: hrs.length ? Math.round(hrs.at(-1)) : null,
+    rmssd: Math.round(rmssd(lastThird) || 0) || null,
+    temp: temps.length ? +(temps.reduce((a, b) => a + b, 0) / temps.length).toFixed(1) : null
+  };
+}
+
 // ---------- settings ----------
 function loadSettings(){ $("setAge").value = settings.age; $("setMax").value = settings.max; $("setRest").value = settings.rest; $("setSex").value = settings.sex; }
 $("btnSave").onclick = () => { settings = {age:$("setAge").value, max:$("setMax").value, rest:$("setRest").value, sex:$("setSex").value}; store.set("settings", settings); alert("Saved. Max HR: " + maxHR()); };
 function download(name, text){ const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text],{type:"application/json"})); a.download = name; a.click(); }
 $("btnExport").onclick = async () => { let chunks = []; try { chunks = await dbAll(); } catch {} download("mystrap-data.json", JSON.stringify({settings, sessions, history, strapChunks: chunks})); };
 $("btnWipe").onclick = () => { if (confirm("Delete all sessions, imported history and logs?")){ ["sessions","history","lablog"].forEach(k=>localStorage.removeItem("ms_"+k)); location.reload(); } };
-loadSettings(); drawHR(); updateSessionButtons(); renderToday();
+loadSettings(); drawHR(); updateSessionButtons(); renderToday(); analyzeHealth();
 </script>
 </body>
 </html>
